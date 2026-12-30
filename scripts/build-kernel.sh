@@ -7,7 +7,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKDIR="${1:-$REPO_ROOT/work}"
 KERNEL_REPO="${KERNEL_REPO:-msm89x7-mainline/linux}"
 KERNEL_REF="${KERNEL_REF:-msm89x7/7.1.3}"
-ROOT_UUID="${ROOT_UUID:-434467c7-bcbb-4ac9-bb6d-1e07e688d609}"
+ROOT_DEV="${ROOT_DEV:-/dev/mmcblk1p2}"
 
 mkdir -p "$WORKDIR"
 cd "$WORKDIR"
@@ -48,7 +48,9 @@ cat "linux/arch/arm64/boot/Image.gz" "linux/$DTB" > "$OUT/Image.gz-dtb"
 (cd "$OUT/modules" && tar -cJf "$OUT/modules-${KREL}.tar.xz" lib)
 
 # Build Android boot image with the same geometry as the stock/reference santoni boot.img.
-CMDLINE="console=ttyMSM0,115200n8 earlycon=msm_hsl_uart,0x78B0000 androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci root=UUID=${ROOT_UUID} rootwait rw init=/sbin/init"
+# The mainline kernel cannot resolve root=UUID= without an initramfs; on santoni
+# the SD card is mmcblk1 (eMMC is mmcblk0).
+CMDLINE="console=ttyMSM0,115200n8 earlycon=msm_serial_dm,0x78b0000 androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci root=${ROOT_DEV} rootfstype=ext4 rootwait rw init=/sbin/init"
 python3 "$REPO_ROOT/scripts/mkbootimg.py" \
   --kernel "$OUT/Image.gz-dtb" \
   --cmdline "$CMDLINE" \

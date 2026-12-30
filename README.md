@@ -45,14 +45,14 @@ Inputs:
 
 - `kernel_repo` (default `msm89x7-mainline/linux`)
 - `kernel_ref` (default `msm89x7/7.1.3`)
-- `root_uuid` (default `434467c7-bcbb-4ac9-bb6d-1e07e688d609`, the UUID of partition 2 in `xiaomi-santoni.img.gz`)
+- `root_dev` (default `/dev/mmcblk1p2`; on santoni the microSD card is `mmcblk1` and internal eMMC is `mmcblk0`)
 - `release_tag` (optional: publish assets as GitHub Release)
 
 Artifacts produced:
 
 - `boot.img` — Android boot image (pagesize 4096, base `0x80000000`, matching the santoni bootloader geometry)
   with kernel `Image.gz` + appended `msm8940-xiaomi-santoni.dtb` and cmdline
-  `root=UUID=<root_uuid> rootwait rw init=/sbin/init`
+  `root=/dev/mmcblk1p2 rootfstype=ext4 rootwait rw init=/sbin/init`
 - `Image.gz`, `Image.gz-dtb`, `msm8940-xiaomi-santoni.dtb`
 - `modules-<kernelrelease>.tar.xz` — kernel modules to unpack into the OpenWrt rootfs
 - `config`, `System.map`
@@ -61,7 +61,7 @@ Artifacts produced:
 
 ```bash
 KERNEL_REPO=msm89x7-mainline/linux KERNEL_REF=msm89x7/7.1.3 \
-ROOT_UUID=434467c7-bcbb-4ac9-bb6d-1e07e688d609 \
+ROOT_DEV=/dev/mmcblk1p2 \
 ./scripts/build-kernel.sh ./work
 ```
 

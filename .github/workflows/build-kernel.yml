@@ -11,10 +11,10 @@ on:
         description: 'Branch, tag, or commit to build'
         required: true
         default: 'msm89x7/7.1.3'
-      root_uuid:
-        description: 'UUID of the OpenWrt rootfs partition on the SD card'
+      root_dev:
+        description: 'Rootfs block device of the OpenWrt partition on the SD card'
         required: true
-        default: '434467c7-bcbb-4ac9-bb6d-1e07e688d609'
+        default: '/dev/mmcblk1p2'
       release_tag:
         description: 'Optional: create/update a GitHub Release with this tag'
         required: false
@@ -46,7 +46,7 @@ jobs:
         env:
           KERNEL_REPO: ${{ inputs.kernel_repo || 'msm89x7-mainline/linux' }}
           KERNEL_REF: ${{ inputs.kernel_ref || 'msm89x7/7.1.3' }}
-          ROOT_UUID: ${{ inputs.root_uuid || '434467c7-bcbb-4ac9-bb6d-1e07e688d609' }}
+          ROOT_DEV: ${{ inputs.root_dev || '/dev/mmcblk1p2' }}
         run: |
           chmod +x scripts/build-kernel.sh
           ./scripts/build-kernel.sh "$GITHUB_WORKSPACE/work"
