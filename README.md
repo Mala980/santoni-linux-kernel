@@ -52,7 +52,7 @@ Artifacts produced:
 
 - `boot.img` — Android boot image (pagesize 4096, base `0x80000000`, matching the santoni bootloader geometry)
   with kernel `Image.gz` + appended `msm8940-xiaomi-santoni.dtb` and cmdline
-  `root=/dev/mmcblk1p2 rootfstype=ext4 rootwait rw init=/sbin/init`
+  `console=ttyMSM0,115200n8 console=tty0 root=/dev/mmcblk1p2 rootfstype=ext4 rootwait rw init=/sbin/init`
 - `Image.gz`, `Image.gz-dtb`, `msm8940-xiaomi-santoni.dtb`
 - `modules-<kernelrelease>.tar.xz` — kernel modules to unpack into the OpenWrt rootfs
 - `config`, `System.map`

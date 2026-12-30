@@ -50,7 +50,7 @@ cat "linux/arch/arm64/boot/Image.gz" "linux/$DTB" > "$OUT/Image.gz-dtb"
 # Build Android boot image with the same geometry as the stock/reference santoni boot.img.
 # The mainline kernel cannot resolve root=UUID= without an initramfs; on santoni
 # the SD card is mmcblk1 (eMMC is mmcblk0).
-CMDLINE="console=ttyMSM0,115200n8 earlycon=msm_serial_dm,0x78b0000 androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci root=${ROOT_DEV} rootfstype=ext4 rootwait rw init=/sbin/init"
+CMDLINE="console=ttyMSM0,115200n8 console=tty0 earlycon=msm_serial_dm,0x78b0000 androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci root=${ROOT_DEV} rootfstype=ext4 rootwait rw init=/sbin/init"
 python3 "$REPO_ROOT/scripts/mkbootimg.py" \
   --kernel "$OUT/Image.gz-dtb" \
   --cmdline "$CMDLINE" \
