@@ -1,0 +1,84 @@
+name: Build Santoni Mainline Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_repo:
+        description: 'Kernel source repository (owner/name), mainline msm89x7 fork'
+        required: true
+        default: 'msm89x7-mainline/linux'
+      kernel_ref:
+        description: 'Branch, tag, or commit to build'
+        required: true
+        default: 'msm89x7/7.1.3'
+      root_uuid:
+        description: 'UUID of the OpenWrt rootfs partition on the SD card'
+        required: true
+        default: '434467c7-bcbb-4ac9-bb6d-1e07e688d609'
+      release_tag:
+        description: 'Optional: create/update a GitHub Release with this tag'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev libncurses-dev \
+            clang lld llvm dwarves cpio xz-utils zstd python3 \
+            ca-certificates curl git rsync
+
+      - name: Build kernel, modules and boot.img
+        env:
+          KERNEL_REPO: ${{ inputs.kernel_repo || 'msm89x7-mainline/linux' }}
+          KERNEL_REF: ${{ inputs.kernel_ref || 'msm89x7/7.1.3' }}
+          ROOT_UUID: ${{ inputs.root_uuid || '434467c7-bcbb-4ac9-bb6d-1e07e688d609' }}
+        run: |
+          chmod +x scripts/build-kernel.sh
+          ./scripts/build-kernel.sh "$GITHUB_WORKSPACE/work"
+          KREL="$(cat work/linux/include/config/kernel.release)"
+          echo "KREL=$KREL" >> "$GITHUB_ENV"
+          echo "KERNEL_VERSION=$KREL"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: santoni-kernel-${{ env.KREL }}
+          path: |
+            work/out/boot.img
+            work/out/Image.gz
+            work/out/Image.gz-dtb
+            work/out/msm8940-xiaomi-santoni.dtb
+            work/out/modules-*.tar.xz
+            work/out/config
+            work/out/System.map
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          cd work/out
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Santoni mainline kernel $TAG" \
+              --notes "Automated build of the mainline msm89x7 kernel for Xiaomi Redmi 4X (santoni)."
+          fi
+          gh release upload "$TAG" \
+            boot.img Image.gz Image.gz-dtb msm8940-xiaomi-santoni.dtb \
+            modules-*.tar.xz config System.map --clobber

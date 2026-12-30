@@ -1,0 +1,94 @@
+# santoni-linux-kernel
+
+GitHub Actions build pipeline for a **mainline Linux kernel on Xiaomi Redmi 4X (santoni / MSM8940)**,
+intended to boot an OpenWrt/ImmortalWrt rootfs from a microSD card (dual-boot, internal Android data untouched).
+
+## Hardware support targeted by this kernel
+
+| Hardware | Driver / DT |
+| --- | --- |
+| CPU/GPU | MSM8940 / Adreno 505 (`msm8940.dtsi`, `msm8940-xiaomi-santoni.dts`) |
+| Display | MDSS/DSI + `xiaomi,santoni-panel` (HX8394F BOE / ILI9881C EBBG/EBBGDJN) |
+| Touchscreen | EDT FT5x06 (`edt,edt-ft5406` on I2C) |
+| Flash LED | PMI8950 SPMI flash (`qcom,spmi-flash-led-v1`, driver `leds-qcom-flash-v1`) |
+| Status LEDs | AW2013 RGB (`awinic,aw2013`) |
+| Cellular data | MSS remoteproc (`qcom_q6v5_mss`), QRTR, RMNET, IPA2 lite, QMI |
+| WiFi | WCNSS remoteproc (`qcom_wcnss_pil`) + `wcn36xx` (WCN3620) |
+| Bluetooth / GPS | WCNSS subsystem, QDSP6 |
+| Power | PM8937 + PMI8950 (SPMI, SMB2 charger, fuel gauge, WLED backlight, haptics) |
+| USB | USB gadget/configfs (RNDIS/ECM/NCM/Mass Storage/ACM) |
+
+The default kernel source is [`msm89x7-mainline/linux`](https://github.com/msm89x7-mainline/linux),
+a mainline Linux fork (currently `msm89x7/7.1.3` = Linux 7.1.3 + MSM8917/37/40 support) that already carries the
+santoni DTS and driver patches. Additional fixes are applied from `patches/*.patch` in lexical order.
+
+## Repository layout
+
+```
+.github/workflows/build-kernel.yml   GitHub Actions workflow
+configs/pmos-qcom-msm89x7.config     Base postmarketOS msm89x7 kernel config
+configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display, OpenWrt rootfs)
+patches/                             Numbered git-format-patch style patches
+scripts/build-kernel.sh              Reproducible build script used by CI/local builds
+scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
+```
+
+## Build via GitHub Actions
+
+```bash
+gh workflow run build-kernel.yml -f release_tag=v7.1.3-r1
+gh run watch
+```
+
+Inputs:
+
+- `kernel_repo` (default `msm89x7-mainline/linux`)
+- `kernel_ref` (default `msm89x7/7.1.3`)
+- `root_uuid` (default `434467c7-bcbb-4ac9-bb6d-1e07e688d609`, the UUID of partition 2 in `xiaomi-santoni.img.gz`)
+- `release_tag` (optional: publish assets as GitHub Release)
+
+Artifacts produced:
+
+- `boot.img` — Android boot image (pagesize 4096, base `0x80000000`, matching the santoni bootloader geometry)
+  with kernel `Image.gz` + appended `msm8940-xiaomi-santoni.dtb` and cmdline
+  `root=UUID=<root_uuid> rootwait rw init=/sbin/init`
+- `Image.gz`, `Image.gz-dtb`, `msm8940-xiaomi-santoni.dtb`
+- `modules-<kernelrelease>.tar.xz` — kernel modules to unpack into the OpenWrt rootfs
+- `config`, `System.map`
+
+## Local build
+
+```bash
+KERNEL_REPO=msm89x7-mainline/linux KERNEL_REF=msm89x7/7.1.3 \
+ROOT_UUID=434467c7-bcbb-4ac9-bb6d-1e07e688d609 \
+./scripts/build-kernel.sh ./work
+```
+
+Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`, `libelf-dev`, `xz-utils`, `zstd`, `python3`, `curl`.
+
+## Using the kernel with an OpenWrt SD card
+
+1. Back up the phone boot partition first (`boot.img` from TWRP/root dump).
+2. Write the 4 GB SD card with the reference layout:
+   - p1: 60 MB ext4 boot partition (UUID `b52b9da9-d216-4648-af1f-c0aead51599d`)
+   - p2: rootfs ext4, grown to fill the card, UUID `434467c7-bcbb-4ac9-bb6d-1e07e688d609`
+   (`xiaomi-santoni.img.gz` already has this layout; replace p2 contents with OpenWrt rootfs or resize in place.)
+3. Flash the new kernel to the phone boot partition:
+   ```bash
+   fastboot flash boot boot.img
+   ```
+4. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`) and copy
+   firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`).
+5. Boot with the SD card inserted. For cellular data configure ModemManager + APN in OpenWrt;
+   WiFi uses `wpa_supplicant` with `wcn36xx`; flash LED appears as a LED class device under `/sys/class/leds`.
+
+## Firmware
+
+Proprietary firmware blobs (Modem, WCNSS/WiFi, ADSP, etc.) are **not** stored in this repository.
+Dump them from the running Android device (`/vendor/firmware_mnt/image`, `/system/etc/firmware`,
+`/data/vendor/wifi`) and copy them into the OpenWrt rootfs `/lib/firmware` (or package them as a private artifact).
+
+## Adding driver patches
+
+Put `git format-patch` files in `patches/` (e.g. `0001-arm64-dts-qcom-msm8940-xiaomi-santoni-....patch`).
+The workflow applies every `patches/*.patch` on top of the selected kernel ref and fails if a patch does not apply.
