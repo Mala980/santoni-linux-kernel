@@ -48,10 +48,8 @@ cat "linux/arch/arm64/boot/Image.gz" "linux/$DTB" > "$OUT/Image.gz-dtb"
 (cd "$OUT/modules" && tar -cJf "$OUT/modules-${KREL}.tar.xz" lib)
 
 # Build Android boot image with the same geometry as the stock/reference santoni boot.img.
-curl -fsSL -o "$OUT/mkbootimg.py" \
-  https://raw.githubusercontent.com/aosp-mirror/platform_system_tools_mkbootimg/main/mkbootimg.py
 CMDLINE="console=ttyMSM0,115200n8 earlycon=msm_hsl_uart,0x78B0000 androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci root=UUID=${ROOT_UUID} rootwait rw init=/sbin/init"
-python3 "$OUT/mkbootimg.py" \
+python3 "$REPO_ROOT/scripts/mkbootimg.py" \
   --kernel "$OUT/Image.gz-dtb" \
   --cmdline "$CMDLINE" \
   --base 0x80000000 \
@@ -62,5 +60,4 @@ python3 "$OUT/mkbootimg.py" \
   --pagesize 4096 \
   --header_version 0 \
   --output "$OUT/boot.img"
-rm -f "$OUT/mkbootimg.py"
 echo ">>> built $OUT/boot.img (kernel $KREL)"

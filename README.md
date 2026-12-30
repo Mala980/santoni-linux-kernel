@@ -30,6 +30,7 @@ configs/pmos-qcom-msm89x7.config     Base postmarketOS msm89x7 kernel config
 configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display, OpenWrt rootfs)
 patches/                             Numbered git-format-patch style patches
 scripts/build-kernel.sh              Reproducible build script used by CI/local builds
+scripts/mkbootimg.py                 Dependency-free Android boot v0 image packer (4096-byte pages)
 scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
 ```
 
