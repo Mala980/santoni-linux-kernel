@@ -49,6 +49,16 @@ rm -rf "$OUT"
 mkdir -p "$OUT/modules"
 make -C linux ARCH=arm64 LLVM=1 INSTALL_MOD_PATH="$OUT/modules" INSTALL_MOD_STRIP=1 modules_install
 
+# OpenWrt's kmodloader only scans /lib/modules/<release>/*.ko (it does not
+# recurse into kernel/), so expose every module with a top-level symlink just
+# like OpenWrt's own kernel module packaging does.
+MODBASE="$OUT/modules/lib/modules/$KREL"
+echo ">>> flattening module links under $MODBASE"
+while IFS= read -r ko; do
+  rel="${ko#"$MODBASE"/}"
+  ln -sf "$rel" "$MODBASE/$(basename "$ko")"
+done < <(find "$MODBASE/kernel" -type f -name '*.ko' | sort)
+
 DTB="arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dtb"
 cp "linux/arch/arm64/boot/Image.gz" "$OUT/Image.gz"
 cp "linux/$DTB" "$OUT/msm8940-xiaomi-santoni.dtb"
