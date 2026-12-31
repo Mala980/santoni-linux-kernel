@@ -1,0 +1,17 @@
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -445,9 +445,12 @@
+ 		vif = wcn36xx_priv_to_vif(tmp);
+ 
+ 		/* FW handles MC filtering only when connected as STA */
++		if (NL80211_IFTYPE_STATION != vif->type)
++			continue;
++
+ 		if (*total & FIF_ALLMULTI)
+ 			wcn36xx_smd_set_mc_list(wcn, vif, NULL);
+-		else if (NL80211_IFTYPE_STATION == vif->type && tmp->sta_assoc)
++		else if (tmp->sta_assoc)
+ 			wcn36xx_smd_set_mc_list(wcn, vif, fp);
+ 	}
+ 

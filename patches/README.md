@@ -19,6 +19,8 @@ The series contains:
   selection, and the bootloader-untouched A53 PLL.
 - `0011`: convert MSM8940/MSM8953 IPA nodes to the mainline IPA v2.x binding
   (IPA registers/shared window, BAM DMA channels, system-window reservation).
+- `0012`: wcn36xx: only configure firmware multicast filtering for STA vifs,
+  avoiding firmware status 16 errors when an AP vif is in allmulti mode.
 
 The base tarball itself comes directly from `https://cdn.kernel.org/`; no fork
 repository is checked out during the build. Add any additional fix as a numbered
