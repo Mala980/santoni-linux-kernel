@@ -31,10 +31,12 @@ branch (based on Linux 7.3.8), rebased onto 7.3.11, followed by santoni-specific
 .github/workflows/build-kernel.yml   GitHub Actions workflow
 configs/pmos-qcom-msm89x7.config     Base postmarketOS msm89x7 kernel config
 configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display, OpenWrt rootfs)
+docs/OPENWRT-SANTONI.md              OpenWrt deployment, cellular/CA status, known limitations
 patches/                             Numbered git-format-patch style patches
 scripts/build-kernel.sh              Reproducible build script used by CI/local builds
 scripts/mkbootimg.py                 Dependency-free Android boot v0 image packer (4096-byte pages)
 scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
+scripts/openwrt/                     Persistent cellular daemon/init and modules.d cleanup helper
 ```
 
 ## Build via GitHub Actions
@@ -56,7 +58,8 @@ Artifacts produced:
   with kernel `Image.gz` + appended `msm8940-xiaomi-santoni.dtb` and cmdline
   `console=ttyMSM0,115200n8 console=tty0 root=/dev/mmcblk1p2 rootfstype=ext4 rootwait rw init=/sbin/init`
 - `Image.gz`, `Image.gz-dtb`, `msm8940-xiaomi-santoni.dtb`
-- `modules-<kernelrelease>.tar.xz` — kernel modules to unpack into the OpenWrt rootfs
+- `modules-<kernelrelease>.tar.xz` — kernel modules to unpack into the OpenWrt rootfs;
+  includes flattened top-level `*.ko` symlinks required by OpenWrt `kmodloader`
 - `config`, `System.map`
 
 ## Local build
@@ -80,15 +83,21 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
    fastboot flash boot boot.img
    ```
 4. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`) and copy
-   firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`).
-5. Boot with the SD card inserted. For cellular data configure ModemManager + APN in OpenWrt;
-   WiFi uses `wpa_supplicant` with `wcn36xx`; flash LED appears as a LED class device under `/sys/class/leds`.
+   firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`). GPU/display
+   firmware (`qcom/a530_pm4.fw`, `qcom/a530_pfp.fw`, `qcom/a530v3_gpmu.fw2`) is loaded after rootfs mount
+   because `CONFIG_DRM_MSM=m`.
+5. Boot with the SD card inserted. For persistent cellular data, install the helper from
+   `scripts/openwrt/` and configure `network.wwan` (`qmapmux0.0`) in the `wan` firewall zone. See
+   [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) for the full OpenWrt setup, module load order,
+   firewall/NTP notes, hardware status, and LTE/4G+ CA findings. WiFi uses `wpa_supplicant`/`hostapd` with
+   `wcn36xx`; flash LED appears as a LED class device under `/sys/class/leds`.
 
 ## Firmware
 
-Proprietary firmware blobs (Modem, WCNSS/WiFi, ADSP, etc.) are **not** stored in this repository.
-Dump them from the running Android device (`/vendor/firmware_mnt/image`, `/system/etc/firmware`,
-`/data/vendor/wifi`) and copy them into the OpenWrt rootfs `/lib/firmware` (or package them as a private artifact).
+Proprietary firmware blobs (Modem, WCNSS/WiFi, ADSP, Adreno GPU, etc.) are **not** stored in this repository,
+nor are IMEI, `modemst*`, `persist`, or SIM identifiers. Dump firmware from the running Android device
+(`/vendor/firmware_mnt/image`, `/system/etc/firmware`, `/data/vendor/wifi`) and copy it into the OpenWrt
+rootfs `/lib/firmware` (or package it as a private artifact).
 
 ## Adding driver patches
 

@@ -1,0 +1,150 @@
+#!/bin/sh
+# Bring up and maintain the santoni cellular data path via ModemManager + rmnet/qmapmux.
+# The modem exposes an IPA QMAP link (rmnet_ipa0); ModemManager creates the mux netdev
+# and reports static operator IPv4 settings, which this daemon applies to the interface.
+
+Q=/usr/local/sbin/qmicli-new
+APN=internet
+STATE_FILE=/tmp/santoni-cellular.state
+RESOLV_FILE=/tmp/resolv.conf.d/resolv.conf.auto
+TAG=santoni-cellular
+
+log() {
+	logger -t "$TAG" "$*" 2>/dev/null
+}
+
+ensure_network_config() {
+	if ! uci -q get network.wwan >/dev/null 2>&1; then
+		uci set network.wwan=interface
+		uci set network.wwan.proto='none'
+		uci set network.wwan.ifname='qmapmux0.0'
+		uci commit network
+		log "created network.wwan interface for qmapmux0.0"
+	fi
+}
+
+ensure_modem_online() {
+	mode=$($Q -d qrtr://0 --dms-get-operating-mode 2>/dev/null | sed -n "s/.*Mode: '\\([^']*\\)'.*/\\1/p" | head -1)
+	case "$mode" in
+		shutting-down|offline)
+			log "modem mode $mode; bringing modem online"
+			$Q -d qrtr://0 --dms-set-operating-mode=online >/dev/null 2>&1
+			sleep 1
+			$Q -d qrtr://0 --dms-set-operating-mode=reset >/dev/null 2>&1
+			sleep 5
+			;;
+	esac
+}
+
+parse_bearer() {
+	# $1 = bearer index
+	out=$(mmcli -m 0 -b "$1" 2>/dev/null) || return 1
+	printf '%s\n' "$out" | grep -q 'connected: yes' || return 1
+	B_IFACE=$(printf '%s\n' "$out" | sed -n 's/.*interface: *\([^ ]*\).*/\1/p' | head -1)
+	[ -n "$B_IFACE" ] || return 1
+	v4=$(printf '%s\n' "$out" | awk '/IPv4 configuration/{f=1} /IPv6 configuration/{f=0} f')
+	B_ADDR=$(printf '%s\n' "$v4" | sed -n 's/.*address: *\([0-9.]*\).*/\1/p' | head -1)
+	B_PREFIX=$(printf '%s\n' "$v4" | sed -n 's/.*prefix: *\([0-9]*\).*/\1/p' | head -1)
+	B_GW=$(printf '%s\n' "$v4" | sed -n 's/.*gateway: *\([0-9.]*\).*/\1/p' | head -1)
+	B_DNS=$(printf '%s\n' "$v4" | sed -n 's/.*dns: *\([0-9.]*\).*/\1/p' | head -1)
+	[ -n "$B_ADDR" ] && [ -n "$B_PREFIX" ] && [ -n "$B_GW" ]
+}
+
+apply_bearer() {
+	iface=$1 addr=$2 prefix=$3 gw=$4 dns=$5
+	want="$iface $addr/$prefix $gw $dns"
+	have=$(cat "$STATE_FILE" 2>/dev/null)
+
+	if [ "$want" != "$have" ] || ! ip link show "$iface" >/dev/null 2>&1; then
+		log "configuring $iface $addr/$prefix gw $gw dns $dns"
+		ip link set "$iface" up
+		ip -4 addr flush dev "$iface" scope global 2>/dev/null
+		ip addr add "$addr/$prefix" dev "$iface"
+		ip route del default metric 100 2>/dev/null
+		ip route add default via "$gw" dev "$iface" metric 100
+		printf '%s\n' "$want" > "$STATE_FILE"
+		# The firewall starts before the modem creates qmapmux0.0; reload it
+		# now so the wan zone (NAT/masquerade + forwarding) matches the iface.
+		/etc/init.d/firewall reload >/dev/null 2>&1
+		log "reloaded firewall for $iface"
+	else
+		# Same settings: make sure up/address/route are still present.
+		flags=$(ip link show "$iface" 2>/dev/null | head -1 | sed -n 's/.*<\([^>]*\)>.*/\1/p')
+		case ",$flags," in
+			*,UP,*) ;;
+			*) ip link set "$iface" up ;;
+		esac
+		ip -4 addr show dev "$iface" | grep -q " $addr/" || {
+			ip -4 addr flush dev "$iface" scope global 2>/dev/null
+			ip addr add "$addr/$prefix" dev "$iface"
+		}
+		ip route show default metric 100 2>/dev/null | grep -q "via $gw dev $iface" || {
+			ip route del default metric 100 2>/dev/null
+			ip route add default via "$gw" dev "$iface" metric 100
+		}
+	fi
+
+	if [ -n "$dns" ]; then
+		new_dns="nameserver $dns"
+		if [ "$(cat "$RESOLV_FILE" 2>/dev/null)" != "$new_dns" ]; then
+			printf '%s\n' "$new_dns" > "$RESOLV_FILE"
+			/etc/init.d/dnsmasq reload >/dev/null 2>&1
+		fi
+	fi
+
+	# Set the clock once data is up (santoni has no battery-backed RTC).
+	if [ "$(date +%Y 2>/dev/null || echo 1970)" -lt 2024 ]; then
+		log "system clock is behind; syncing with NTP"
+		ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 &
+	fi
+	return 0
+}
+
+find_active_bearer() {
+	modem=$(mmcli -m 0 2>/dev/null) || return 1
+	paths=$(printf '%s\n' "$modem" | sed -n 's/.*paths: *//p')
+	[ -n "$paths" ] || return 1
+	for path in $paths; do
+		idx=${path##*/}
+		case "$idx" in ''|*[!0-9]*) continue ;; esac
+		if parse_bearer "$idx"; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+connect_modem() {
+	modem=$(mmcli -m 0 2>/dev/null) || return 1
+	# Only attempt when registered/idle; avoid spamming while already connecting/searching.
+	printf '%s\n' "$modem" | grep -q 'state:.*connecting' && return 1
+	printf '%s\n' "$modem" | grep -qE 'state:.*(registered|enabled|connected)' || return 1
+	out=$(mmcli -m 0 --simple-connect="apn=$APN,ip-type=ipv4" 2>&1)
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		log "simple-connect failed: $out"
+	else
+		log "simple-connect ok"
+	fi
+	return $rc
+}
+
+ensure_network_config
+sleep 8
+while :; do
+	if ! find_active_bearer; then
+		if ! mmcli -m 0 >/dev/null 2>&1; then
+			sleep 5
+			continue
+		fi
+		ensure_modem_online
+		connect_modem
+		sleep 3
+		if find_active_bearer; then
+			apply_bearer "$B_IFACE" "$B_ADDR" "$B_PREFIX" "$B_GW" "$B_DNS"
+		fi
+	else
+		apply_bearer "$B_IFACE" "$B_ADDR" "$B_PREFIX" "$B_GW" "$B_DNS"
+	fi
+	sleep 10
+done
