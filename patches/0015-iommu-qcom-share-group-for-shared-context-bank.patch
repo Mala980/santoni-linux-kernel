@@ -1,0 +1,91 @@
+diff --git a/drivers/iommu/arm/arm-smmu/qcom_iommu.c b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
+--- a/drivers/iommu/arm/arm-smmu/qcom_iommu.c
++++ b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
+@@ -51,6 +51,7 @@
+ 	void __iomem		*local_base;
+ 	u32			 sec_id;
+ 	u8			 max_asid;
++	struct mutex		 group_lock; /* protects ctx->group */
+ 	struct qcom_iommu_ctx	*ctxs[];   /* indexed by asid */
+ };
+ 
+@@ -61,6 +62,7 @@
+ 	bool			 secured_ctx;
+ 	u8			 asid;      /* asid and ctx bank # are 1:1 */
+ 	struct iommu_domain	*domain;
++	struct iommu_group	*group;
+ };
+ 
+ struct qcom_iommu_domain {
+@@ -523,6 +525,54 @@
+ 	}
+ }
+ 
++static struct iommu_group *qcom_iommu_device_group(struct device *dev)
++{
++	struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
++	struct qcom_iommu_dev *qcom_iommu = dev_iommu_priv_get(dev);
++	struct iommu_group *group = NULL;
++	unsigned int i;
++
++	if (!qcom_iommu || !fwspec || !fwspec->num_ids)
++		return ERR_PTR(-ENODEV);
++
++	mutex_lock(&qcom_iommu->group_lock);
++	for (i = 0; i < fwspec->num_ids; i++) {
++		unsigned int asid = fwspec->ids[i];
++		struct qcom_iommu_ctx *ctx;
++
++		if (asid > qcom_iommu->max_asid ||
++		    !(ctx = qcom_iommu->ctxs[asid])) {
++			group = ERR_PTR(-ENODEV);
++			goto out_unlock;
++		}
++
++		if (ctx->group) {
++			if (group && group != ctx->group) {
++				group = ERR_PTR(-EINVAL);
++				goto out_unlock;
++			}
++			group = ctx->group;
++		}
++	}
++
++	if (group) {
++		/* Devices sharing a context bank share an IOMMU group. */
++		group = iommu_group_ref_get(group);
++	} else {
++		group = generic_device_group(dev);
++		if (IS_ERR(group))
++			goto out_unlock;
++	}
++
++	for (i = 0; i < fwspec->num_ids; i++)
++		qcom_iommu->ctxs[fwspec->ids[i]]->group = group;
++
++out_unlock:
++	mutex_unlock(&qcom_iommu->group_lock);
++
++	return group;
++}
++
+ static struct iommu_device *qcom_iommu_probe_device(struct device *dev)
+ {
+ 	struct qcom_iommu_dev *qcom_iommu = dev_iommu_priv_get(dev);
+@@ -594,7 +644,7 @@
+ 	.capable	= qcom_iommu_capable,
+ 	.domain_alloc_paging = qcom_iommu_domain_alloc_paging,
+ 	.probe_device	= qcom_iommu_probe_device,
+-	.device_group	= generic_device_group,
++	.device_group	= qcom_iommu_device_group,
+ 	.of_xlate	= qcom_iommu_of_xlate,
+ 	.default_domain_ops = &(const struct iommu_domain_ops) {
+ 		.attach_dev	= qcom_iommu_attach_dev,
+@@ -794,6 +844,7 @@
+ 		return -ENOMEM;
+ 	qcom_iommu->max_asid = max_asid;
+ 	qcom_iommu->dev = dev;
++	mutex_init(&qcom_iommu->group_lock);
+ 
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+ 	if (res) {
