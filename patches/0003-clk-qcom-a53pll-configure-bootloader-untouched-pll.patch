@@ -1,0 +1,98 @@
+From: Santoni mainline bring-up
+Subject: [PATCH] clk: qcom: a53pll: configure bootloader-untouched PLL
+
+clk_pll_sr2_set_rate() only writes L, M and N and clk_pll_sr2_enable()
+only updates the mode register, so the PLL configuration registers must
+already be programmed.  The bootloader only configures the PLL for the
+cluster it boots on; the other cluster's PLL is left at its reset
+defaults (MODE 0, USER_CTL 0, CONFIG_CTL 0x40014665), where it locks but
+drives nothing and hangs the bus as soon as a CPU switches to it.
+
+Apply the working PLL settings from the boot cluster (USER_CTL 0x9,
+CONFIG_CTL 0x7805c765) to any msm8939 A53 PLL that the bootloader left
+untouched (mode disabled and USER_CTL zero).  A PLL already configured
+by the bootloader is left unchanged.
+---
+diff --git a/drivers/clk/qcom/a53-pll.c b/drivers/clk/qcom/a53-pll.c
+index 724a642..3d92e0b 100644
+--- a/drivers/clk/qcom/a53-pll.c
++++ b/drivers/clk/qcom/a53-pll.c
+@@ -13,10 +13,37 @@
+ #include <linux/pm_opp.h>
+ #include <linux/regmap.h>
+ #include <linux/module.h>
++#include <linux/property.h>
+ 
+ #include "clk-pll.h"
+ #include "clk-regmap.h"
+ 
++#define PLL_MODE		0x00
++#define PLL_USER_CTL		0x10
++#define PLL_CONFIG_CTL		0x14
++#define PLL_MODE_ENABLED	0x7	/* OUTCTRL | BYPASSNL | RESET_N */
++
++/*
++ * clk_pll_sr2_set_rate() only writes L, M and N, and clk_pll_sr2_enable()
++ * only updates the mode register.  The PLL configuration registers must
++ * therefore already be programmed.  The bootloader only configures the PLL
++ * for the cluster it boots on, leaving the other one at its reset defaults
++ * (MODE 0, USER_CTL 0, CONFIG_CTL 0x40014665), where it locks but drives
++ * nothing and hangs the bus as soon as a CPU switches to it.
++ *
++ * Apply the working PLL settings from the boot cluster to any A53 PLL that
++ * the bootloader left untouched.
++ */
++struct a53pll_config {
++	u32 user_ctl;
++	u32 config_ctl;
++};
++
++static const struct a53pll_config msm8939_a53pll_config = {
++	.user_ctl	= 0x00000009,
++	.config_ctl	= 0x7805c765,
++};
++
+ static const struct pll_freq_tbl a53pll_freq[] = {
+ 	{  998400000, 52, 0x0, 0x1, 0 },
+ 	{ 1094400000, 57, 0x0, 0x1, 0 },
+@@ -92,6 +119,7 @@ static int qcom_a53pll_probe(struct platform_device *pdev)
+ 	struct clk_pll *pll;
+ 	void __iomem *base;
+ 	struct clk_init_data init = { };
++	const struct a53pll_config *cfg;
+ 	int ret;
+ 
+ 	pll = devm_kzalloc(dev, sizeof(*pll), GFP_KERNEL);
+@@ -114,6 +142,23 @@ static int qcom_a53pll_probe(struct platform_device *pdev)
+ 	pll->status_reg = 0x1c;
+ 	pll->status_bit = 16;
+ 
++	cfg = device_get_match_data(dev);
++	if (cfg) {
++		u32 mode, user_ctl;
++
++		ret = regmap_read(regmap, PLL_MODE, &mode);
++		if (!ret)
++			ret = regmap_read(regmap, PLL_USER_CTL, &user_ctl);
++		if (ret)
++			return ret;
++
++		if (!(mode & PLL_MODE_ENABLED) && !user_ctl) {
++			regmap_write(regmap, PLL_USER_CTL, cfg->user_ctl);
++			regmap_write(regmap, PLL_CONFIG_CTL, cfg->config_ctl);
++			dev_info(dev, "bootloader left this PLL unconfigured; configured it\n");
++		}
++	}
++
+ 	pll->freq_tbl = qcom_a53pll_get_freq_tbl(dev);
+ 	if (!pll->freq_tbl) {
+ 		/* Fall on a53pll_freq if no freq_tbl is found from OPP */
+@@ -152,7 +197,7 @@ static int qcom_a53pll_probe(struct platform_device *pdev)
+ static const struct of_device_id qcom_a53pll_match_table[] = {
+ 	{ .compatible = "qcom,msm8226-a7pll" },
+ 	{ .compatible = "qcom,msm8916-a53pll" },
+-	{ .compatible = "qcom,msm8939-a53pll" },
++	{ .compatible = "qcom,msm8939-a53pll", .data = &msm8939_a53pll_config },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, qcom_a53pll_match_table);
