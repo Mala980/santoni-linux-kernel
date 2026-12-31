@@ -8,7 +8,7 @@ intended to boot an OpenWrt/ImmortalWrt rootfs from a microSD card (dual-boot, i
 | Hardware | Driver / DT |
 | --- | --- |
 | CPU/GPU | MSM8940 / Adreno 505 (`msm8940.dtsi`, `msm8940-xiaomi-santoni.dts`) |
-| Display | MDSS/DSI + `xiaomi,santoni-panel` (HX8394F BOE / ILI9881C EBBG/EBBGDJN) |
+| Display | MDSS/DSI + `xiaomi,santoni-hx8394f-boe` (HX8394F BOE) / `xiaomi,santoni-ili9881c-*` (EBBG) |
 | Touchscreen | EDT FT5x06 (`edt,edt-ft5406` on I2C) |
 | Flash LED | PMI8950 SPMI flash (`qcom,spmi-flash-led-v1`, driver `leds-qcom-flash-v1`) |
 | Status LEDs | AW2013 RGB (`awinic,aw2013`) |

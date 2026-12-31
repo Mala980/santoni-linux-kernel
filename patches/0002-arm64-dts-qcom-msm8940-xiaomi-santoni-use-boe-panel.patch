@@ -1,0 +1,21 @@
+From: Santoni mainline bring-up
+Subject: [PATCH] arm64: dts: qcom: msm8940-xiaomi-santoni: use BOE HX8394F panel
+
+The santoni units use the BOE HX8394F 720x1280 panel (vendor panel name
+"hx8394F_HD720p_video_BOE"), not the generic placeholder
+"xiaomi,santoni-panel".  The placeholder selects the wrong panel driver
+and the DSI output stays disconnected; use the existing
+"xiaomi,santoni-hx8394f-boe" compatible so DRM exposes a connected
+720x1280 DSI-1 connector and framebuffer.
+
+--- a/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts
++++ b/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts
+@@ -214,7 +214,7 @@
+ 	status = "okay";
+ 
+ 	panel@0 {
+-		compatible = "xiaomi,santoni-panel";
++		compatible = "xiaomi,santoni-hx8394f-boe";
+ 		reg = <0>;
+ 
+ 		reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;

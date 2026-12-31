@@ -1,0 +1,29 @@
+From: Santoni mainline bring-up
+Subject: [PATCH] clk: qcom: apcs-msm8916: add ref/XO parent for src 0
+
+The MSM8937 little CPU cluster APCS mux comes out of the bootloader
+selecting src 0 (the 19.2 MHz TCXO/XO reference) with divider 0.  The
+driver only maps src 4 (GPLL0) and src 5 (A53 PLL), so the little cluster
+clock reports rate 0 and cpufreq-dt fails to register a policy for it.
+
+The APCS DT nodes already provide the third "ref" clock (RPM SMD XO).
+Register it as a parent mapped to src 0 so the bootloader state can be
+resolved; once cpufreq-dt creates the policy it switches the mux to the
+A53 PLL and enables the little cluster PLL.
+
+--- a/drivers/clk/qcom/apcs-msm8916.c
++++ b/drivers/clk/qcom/apcs-msm8916.c
+@@ -17,11 +17,12 @@
+ #include "clk-regmap.h"
+ #include "clk-regmap-mux-div.h"
+ 
+-static const u32 gpll0_a53cc_map[] = { 4, 5 };
++static const u32 gpll0_a53cc_map[] = { 4, 5, 0 };
+ 
+ static const struct clk_parent_data pdata[] = {
+ 	{ .fw_name = "aux", .name = "gpll0_vote", },
+ 	{ .fw_name = "pll", .name = "a53pll", },
++	{ .fw_name = "ref", .name = "xo_board", },
+ };
+ 
+ /*
