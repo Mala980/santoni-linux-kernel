@@ -13,7 +13,12 @@ for f in /etc/modules.d/*; do
 	while IFS= read -r line || [ -n "$line" ]; do
 		name="${line%% *}"
 		[ -n "$name" ] || continue
-		if [ -e "$K/$name.ko" ]; then
+		# Kernel module filenames use hyphens (venus-core.ko) while
+		# /etc/modules.d and kmodloader use underscores (venus_core).
+		# Accept either spelling when checking whether the module exists.
+		alt="$(printf '%s' "$name" | tr '_' '-')"
+		alt2="$(printf '%s' "$name" | tr '-' '_')"
+		if [ -e "$K/$name.ko" ] || [ -e "$K/$alt.ko" ] || [ -e "$K/$alt2.ko" ]; then
 			printf '%s\n' "$line" >> "$tmp"
 			kept=$((kept + 1))
 		else
