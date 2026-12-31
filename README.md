@@ -89,7 +89,7 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
 5. Boot with the SD card inserted. For persistent cellular data, install the helper from
    `scripts/openwrt/` and configure `network.wwan` (`qmapmux0.0`) in the `wan` firewall zone. See
    [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) for the full OpenWrt setup, module load order,
-   firewall/NTP notes, hardware status, and LTE/4G+ CA findings. WiFi uses `wpa_supplicant`/`hostapd` with
+   firewall/clock-sync notes, hardware status, and LTE/4G+ CA findings. WiFi uses `wpa_supplicant`/`hostapd` with
    `wcn36xx`; flash LED appears as a LED class device under `/sys/class/leds`.
 
 ## Firmware

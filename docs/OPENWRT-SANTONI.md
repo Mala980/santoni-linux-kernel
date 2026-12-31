@@ -141,28 +141,43 @@ The rootfs runs `/usr/local/sbin/santoni-cellular` (source in
    and `lan` -> `wan` forwarding for the cellular interface.
 
 2. Finds the active ModemManager bearer, applies its static IPv4 address,
-   prefix, gateway, and DNS.
+   prefix, gateway, and DNS. The first ModemManager connection after boot can
+   time out with `Timed out waiting for link port 'net/qmapmux0.0'`; the daemon
+   retries automatically and the next attempt succeeds.
 3. Adds a default route with metric 100 and writes the DNS server to
    `/tmp/resolv.conf.d/resolv.conf.auto`, reloading dnsmasq.
 4. Reloads the firewall after `qmapmux0.0` exists so zone rules resolve the
    interface (the firewall starts before the modem creates the mux netdev).
-5. Because the phone has no battery-backed RTC and boots at 1970, starts a
-   one-shot `ntpd -n -q -p pool.ntp.org` once data is up, then sets the clock
-   and keeps it synced via OpenWrt `sysntpd`.
+   The daemon verifies that the `syn_flood` chain actually landed, retries with
+   `firewall restart` if needed, and self-heals on later loop iterations if the
+   chain is missing.
+5. Because the phone has no battery-backed RTC and boots at 1970, tries a
+   bounded `ntpd -n -q -p pool.ntp.org` run for a few seconds once data is up.
+   Mobile networks here block or filter UDP/123, so if the year is still before
+   2024 it falls back to reading the `Date:` header from
+   `https://my.telkomsel.com` (then `https://example.com`) with certificate
+   verification skipped only for this clock bootstrap, and sets UTC with
+   `date -u -s`. OpenWrt `sysntpd` remains available for later syncs.
 
 ## 5. Verified runtime status
 
-Verified on the reference OpenWrt rootfs with `7.3.11-chewy`:
+Verified on the reference OpenWrt rootfs with `7.3.11-chewy` after flashing
+the CI artifact and cold-rebooting into `Linux 7.3.11-chewy #1 SMP PREEMPT Thu
+Dec 31 14:22:59 WIB 2026`:
 
 - Clean boot with MSM8940/santoni DT; cpuidle states active; PSCI PC-mode
   switch skipped safely via `force-psci-domains`.
 - Shared qcom IOMMU context bank grouping works; IPA/BAM probe without IOVA
   mismatch; `rmnet_ipa0` present.
-- SIM registration succeeds on Telkomsel LTE; data path works over
-  `qmapmux0.0`; HTTPS request to the carrier portal returns HTTP 200; DNS
-  resolves; default route and NAT/masquerade are active.
-- `xt_limit` present; `syn_flood` chain uses `-m limit ... ACCEPT`; IPv4 SSH
-  and LAN/WAN forwarding work.
+- `msm`, Venus, and `xt_limit` all auto-load from `/etc/modules.d` on a fresh
+  boot with matching module BTF (no manual rebind needed).
+- SIM registration succeeds on Telkomsel LTE; data path comes back
+  automatically after reboot over `qmapmux0.0`; strict HTTPS request to the
+  carrier portal returns HTTP 200 (`ssl_verify=0`); DNS resolves; default
+  route and NAT/masquerade are active.
+- `xt_limit` present; `syn_flood` chain uses `-m limit ... RETURN` plus DROP;
+  IPv4 SSH and LAN/WAN forwarding work. Boot-time clock catch-up via HTTP
+  `Date:` sets 2026 time, after which normal TLS verification succeeds.
 - GPU/display driver `msm` loads from module, initializes `msm 1.13.0`, loads
   `qcom/a530_pm4.fw` and `qcom/a530_pfp.fw`, and creates `/dev/dri/card0`,
   `/dev/dri/renderD128`, and `fb0`.
@@ -170,7 +185,8 @@ Verified on the reference OpenWrt rootfs with `7.3.11-chewy`:
   (encoder). Its `error reading F/W version` log is non-fatal: the vendor
   firmware version string does not match known prefixes, but the driver binds
   and exposes the V4L2 devices.
-- WiFi AP (`wcn36xx`, WCN3620) is usable on 2.4 GHz.
+- WiFi AP (`wcn36xx`, WCN3620) is usable on 2.4 GHz. Normal `reboot` from
+  OpenWrt works and the phone re-enumerates the USB gadget after boot.
 
 Hardware-dependent limitations observed on this unit:
 
@@ -219,7 +235,7 @@ carrier with CA enabled would be required to validate 4G+ end-to-end.
 ## 7. Helper scripts
 
 - `scripts/openwrt/santoni-cellular`: persistent ModemManager bearer +
-  IPv4/DNS/route/firewall/NTP daemon.
+  IPv4/DNS/route/firewall/clock-sync daemon.
 - `scripts/openwrt/santoni-cellular.init`: procd init script (`START=95`).
 - `scripts/openwrt/clean-modules-d.sh`: prune `/etc/modules.d` entries for
   modules not shipped by this kernel build.
