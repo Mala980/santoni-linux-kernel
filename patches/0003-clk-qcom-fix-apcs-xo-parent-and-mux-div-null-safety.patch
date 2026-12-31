@@ -1,0 +1,70 @@
+From: Santoni mainline bring-up
+Subject: [PATCH] clk: qcom: resolve APCS XO parent early and guard missing parents
+
+The fixed xo-board clock is registered via CLK_OF_DECLARE before platform
+devices probe, while the RPMCC clock provider referenced by "ref" is only
+created after the SMD RPM rpmsg driver probes.  Resolving APCS src 0
+through RPMCC can therefore leave the little cluster mux orphaned during
+its initial recalc_rate(), where mux-div dereferences a NULL parent clock
+and panics before userspace starts.
+
+Use the early fixed xo-board clock as the third APCS parent, and skip
+unresolved parents in mux-div so a deferral cannot crash the clock core.
+
+---
+diff --git a/drivers/clk/qcom/apcs-msm8916.c b/drivers/clk/qcom/apcs-msm8916.c
+index 6d766a7..d746f78 100644
+--- a/drivers/clk/qcom/apcs-msm8916.c
++++ b/drivers/clk/qcom/apcs-msm8916.c
+@@ -22,7 +22,7 @@ static const u32 gpll0_a53cc_map[] = { 4, 5, 0 };
+ static const struct clk_parent_data pdata[] = {
+ 	{ .fw_name = "aux", .name = "gpll0_vote", },
+ 	{ .fw_name = "pll", .name = "a53pll", },
+-	{ .fw_name = "ref", .name = "xo_board", },
++	{ .name = "xo-board", .index = -1, },
+ };
+ 
+ /*
+diff --git a/drivers/clk/qcom/clk-regmap-mux-div.c b/drivers/clk/qcom/clk-regmap-mux-div.c
+index 6044839..7a17a48 100644
+--- a/drivers/clk/qcom/clk-regmap-mux-div.c
++++ b/drivers/clk/qcom/clk-regmap-mux-div.c
+@@ -95,7 +95,11 @@ static int mux_div_determine_rate(struct clk_hw *hw,
+ 
+ 	for (i = 0; i < clk_hw_get_num_parents(hw); i++) {
+ 		struct clk_hw *parent = clk_hw_get_parent_by_index(hw, i);
+-		unsigned long parent_rate = clk_hw_get_rate(parent);
++		unsigned long parent_rate;
++
++		if (!parent)
++			continue;
++		parent_rate = clk_hw_get_rate(parent);
+ 
+ 		max_div = BIT(md->hid_width) - 1;
+ 		for (div = 1; div < max_div; div++) {
+@@ -132,7 +136,11 @@ static int __mux_div_set_rate_and_parent(struct clk_hw *hw, unsigned long rate,
+ 
+ 	for (i = 0; i < clk_hw_get_num_parents(hw); i++) {
+ 		struct clk_hw *parent = clk_hw_get_parent_by_index(hw, i);
+-		unsigned long parent_rate = clk_hw_get_rate(parent);
++		unsigned long parent_rate;
++
++		if (!parent)
++			continue;
++		parent_rate = clk_hw_get_rate(parent);
+ 
+ 		max_div = BIT(md->hid_width) - 1;
+ 		for (div = 1; div < max_div; div++) {
+@@ -211,7 +219,11 @@ static unsigned long mux_div_recalc_rate(struct clk_hw *hw, unsigned long prate)
+ 	for (i = 0; i < num_parents; i++)
+ 		if (src == md->parent_map[i]) {
+ 			struct clk_hw *p = clk_hw_get_parent_by_index(hw, i);
+-			unsigned long parent_rate = clk_hw_get_rate(p);
++			unsigned long parent_rate;
++
++			if (!p)
++				break;
++			parent_rate = clk_hw_get_rate(p);
+ 
+ 			return mult_frac(parent_rate, 2, div + 1);
+ 		}
