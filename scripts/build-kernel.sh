@@ -25,6 +25,9 @@ rm -rf linux
 mkdir -p linux
 echo ">>> extracting Linux $KERNEL_VERSION"
 tar -xJf "$KERNEL_TARBALL" -C linux --strip-components=1
+# Make git apply treat linux/ as the repository root even when WORKDIR is inside
+# a parent git checkout (e.g. GITHUB_WORKSPACE/work on CI).
+git -C linux init -q
 
 shopt -s nullglob
 for p in "$REPO_ROOT"/patches/*.patch; do
