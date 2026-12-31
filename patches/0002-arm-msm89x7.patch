@@ -1,0 +1,4760 @@
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index ffbc7f3861315164ad99eaf6dab6a63f22baa8e4..e754186b609bf37fccd1c123d5e316a942de23df 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -14,6 +14,7 @@ config ARM
+ 	select ARCH_HAS_DELAY_TIMER
+ 	select ARCH_HAS_DMA_ALLOC if MMU
+ 	select ARCH_HAS_DMA_OPS
++	select ARCH_HAS_DMA_PREP_COHERENT if IOMMU_DMA
+ 	select ARCH_HAS_DMA_WRITE_COMBINE if !ARM_DMA_MEM_BUFFERABLE
+ 	select ARCH_HAS_ELF_RANDOMIZE
+ 	select ARCH_HAS_FORTIFY_SOURCE
+diff --git a/arch/arm/Makefile b/arch/arm/Makefile
+index 573813ef5e77a00050a7b4fa5802f276bc0c4958..1e9104b46c37127c7166326835b40148d96cb851 100644
+--- a/arch/arm/Makefile
++++ b/arch/arm/Makefile
+@@ -10,7 +10,7 @@
+ #
+ # Copyright (C) 1995-2001 by Russell King
+ 
+-LDFLAGS_vmlinux	:= --no-undefined -X --pic-veneer -z norelro
++LDFLAGS_vmlinux	:= --no-undefined -X --pic-veneer
+ ifeq ($(CONFIG_CPU_ENDIAN_BE8),y)
+ LDFLAGS_vmlinux	+= --be8
+ KBUILD_LDFLAGS_MODULE	+= --be8
+diff --git a/arch/arm/boot/dts/qcom/Makefile b/arch/arm/boot/dts/qcom/Makefile
+index 026d5b682b2b3bf2722fd954acf625e2ddc1df36..40df84a0e7c4ef04d62a14c61f2df4c668d03406 100644
+--- a/arch/arm/boot/dts/qcom/Makefile
++++ b/arch/arm/boot/dts/qcom/Makefile
+@@ -32,9 +32,19 @@ dtb-$(CONFIG_ARCH_QCOM) += \
+ 	qcom-msm8226-samsung-ms013g.dtb \
+ 	qcom-msm8226-samsung-s3ve3g.dtb \
+ 	qcom-msm8660-surf.dtb \
++	qcom-msm8905-nokia-argon.dtb \
++	qcom-msm8909-acer-t01.dtb \
++	qcom-msm8909-fareastone-smart506.dtb \
++	qcom-msm8909-lenovo-lxf-p5000.dtb \
++	qcom-msm8909-lenovo-lxf-p5100.dtb \
++	qcom-msm8909-nokia-leo.dtb \
++	qcom-msm8909-nokia-sparkler.dtb \
++	qcom-msm8909-zte-sapphire.dtb \
+ 	qcom-msm8916-samsung-e5.dtb \
+ 	qcom-msm8916-samsung-e7.dtb \
++	qcom-msm8916-samsung-fortunaltezt.dtb \
+ 	qcom-msm8916-samsung-grandmax.dtb \
++	qcom-msm8916-samsung-heatqlte.dtb \
+ 	qcom-msm8916-samsung-serranove.dtb \
+ 	qcom-msm8926-htc-memul.dtb \
+ 	qcom-msm8926-microsoft-superman-lte.dtb \
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts b/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..724c5be8c5b06ad9a738728edbfd8b7bbd6dc54a
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts
+@@ -0,0 +1,396 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++#include "qcom-msm8909-pm8909.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
++#include <dt-bindings/pinctrl/qcom,pmic-mpp.h>
++
++/ {
++	model = "Nokia 8110 4G";
++	compatible = "nokia,argon", "qcom,msm8905", "qcom,msm8909";
++	chassis-type = "handset";
++
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		stdout-path = "serial0";
++	};
++
++	reserved-memory {
++		/delete-node/ rmtfs@87c00000;
++		/* On downstream, this address is set by the bootloader */
++		rmtfs@9f700000 {
++			compatible = "qcom,rmtfs-mem";
++			reg = <0x9f700000 0x300000>;
++			no-map;
++
++			qcom,client-id = <1>;
++		};
++	};
++
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8909_pwm 0 100000>;
++
++		brightness-levels = <0 4 8 16 32 64 128 255>;
++		num-interpolated-steps = <2>;
++		default-brightness-level = <10>;
++	};
++
++	bat: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4400000>;
++		energy-full-design-microwatt-hours = <5850000>;
++		charge-full-design-microamp-hours = <1500000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4380000 100>, <4292000 95>,
++			<4234000 90>, <4190000 85>, <4158000 80>, <4125000 75>,
++			<4090000 70>, <4040000 65>, <3988000 60>, <3950000 55>,
++			<3925000 50>, <3880000 45>, <3840000 40>, <3800000 35>,
++			<3784000 30>, <3761000 25>, <3743000 20>, <3722000 16>,
++			<3702000 13>, <3690000 11>, <3688000 10>, <3687000 9>,
++			<3685000 8>, <3683000 7>, <3677000 6>, <3656000 5>,
++			<3612000 4>, <3554000 3>, <3462000 2>, <3322000 1>,
++			<3000000 0>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&gpio_key_active &lid_switch_active>;
++		pinctrl-names = "default";
++
++		key-up {
++			wakeup-source;
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_UP>;
++			debounce-interval = <15>;
++			linux,can-disable;
++		};
++
++		key-back {
++			wakeup-source;
++			gpios = <&tlmm 98 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_BACKSPACE>;
++			debounce-interval = <15>;
++			linux,can-disable;
++		};
++
++		switch-lid-close {
++			wakeup-source;
++			gpios = <&tlmm 92 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_LID>;
++		};
++
++		switch-lid-open {
++			gpios = <&tlmm 36 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_KEYPAD_SLIDE>;
++		};
++	};
++
++	matrix_keypad: keypad {
++		compatible = "gpio-matrix-keypad";
++
++		col-scan-delay-ms = <7>;
++		debounce-delay-ms = <10>;
++		gpio-activelow;
++		pinctrl-0 = <&matrix_keypad_row_default &matrix_keypad_col_default>;
++		pinctrl-names = "default";
++
++		row-gpios = <&tlmm 97 GPIO_ACTIVE_LOW
++			&tlmm 96 GPIO_ACTIVE_LOW
++			&tlmm 95 GPIO_ACTIVE_LOW
++			&tlmm 94 GPIO_ACTIVE_LOW>;
++
++		col-gpios = <&tlmm 52 GPIO_ACTIVE_LOW
++			&tlmm 56 GPIO_ACTIVE_LOW
++			&tlmm 7 GPIO_ACTIVE_LOW
++			&tlmm 99 GPIO_ACTIVE_LOW
++			&tlmm 6 GPIO_ACTIVE_LOW>;
++
++		linux,keymap = <
++			MATRIX_KEY(0, 0, KEY_PICKUP_PHONE)
++			MATRIX_KEY(0, 1, KEY_1)
++			MATRIX_KEY(0, 2, KEY_4)
++			MATRIX_KEY(0, 3, KEY_7)
++			MATRIX_KEY(0, 4, KEY_NUMERIC_STAR)
++
++			MATRIX_KEY(1, 0, KEY_LEFT)
++			MATRIX_KEY(1, 1, KEY_2)
++			MATRIX_KEY(1, 2, KEY_5)
++			MATRIX_KEY(1, 3, KEY_8)
++			MATRIX_KEY(1, 4, KEY_0)
++
++			MATRIX_KEY(2, 0, KEY_KBD_LCD_MENU1)
++			MATRIX_KEY(2, 1, KEY_3)
++			MATRIX_KEY(2, 2, KEY_6)
++			MATRIX_KEY(2, 3, KEY_9)
++			MATRIX_KEY(2, 4, KEY_NUMERIC_POUND)
++
++			MATRIX_KEY(3, 0, KEY_ENTER)
++			MATRIX_KEY(3, 1, KEY_RIGHT)
++			MATRIX_KEY(3, 2, KEY_KBD_LCD_MENU2)
++		>;
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		pinctrl-0 = <&keypad_backlight_default>;
++		pinctrl-names = "default";
++
++		led-0 {
++			function = LED_FUNCTION_KBD_BACKLIGHT;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&pm8909_gpios 1 GPIO_ACTIVE_HIGH>;
++		};
++	};
++};
++
++&blsp_spi5 {
++	status = "okay";
++
++	display@0 {
++		compatible = "nokia,argon-gc9305-v2-panel", "panel-mipi-dbi-spi";
++		reg = <0>;
++		backlight = <&backlight>;
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
++		dc-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		spi-max-frequency = <50000000>;
++		power-supply = <&pm8909_l17>;
++		io-supply = <&pm8909_l6>;
++		width-mm = <36>;
++		height-mm = <48>;
++
++		pinctrl-0 = <&panel_gpios_default>;
++		pinctrl-names = "default";
++
++		panel-timing {
++			hactive = <240>;
++			vactive = <320>;
++			hback-porch = <0>;
++			vback-porch = <0>;
++			hfront-porch = <0>;
++			vfront-porch = <0>;
++			hsync-len = <0>;
++			vsync-len = <0>;
++			clock-frequency = <(240 * 320 * 30)>; /* 30 fps */
++		};
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&mpss {
++	status = "okay";
++};
++
++&pm8909_bms {
++	monitored-battery = <&bat>;
++	power-supplies = <&pm8909_charger>;
++	status = "okay";
++};
++
++&pm8909_charger {
++	qcom,fast-charge-safe-current = <360000>;
++	qcom,fast-charge-safe-voltage = <4350000>;
++
++	monitored-battery = <&bat>;
++
++	status = "okay";
++};
++
++&pm8909_pwm {
++	pinctrl-0 = <&pwm_out>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&pm8909_resin {
++	linux,code = <KEY_DOWN>;
++	status = "okay";
++};
++
++&pm8909_vib {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	non-removable;
++	status = "okay";
++};
++
++&usb {
++	extcon = <&pm8909_charger>;
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_charger>;
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-system-load = <200000>;
++		regulator-allow-set-load;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&pm8909_gpios {
++	keypad_backlight_default: keypad-backlight-default-state {
++		pins = "gpio1";
++		function = PMIC_GPIO_FUNC_NORMAL;
++		output-low;
++		power-source = <PM8916_GPIO_L5>;
++	};
++};
++
++&pm8909_mpps {
++	pwm_out: mpp2-state {
++		pins = "mpp2";
++		function = "digital";
++		power-source = <PM8916_MPP_VPH>;
++		output-low;
++		qcom,dtest = <1>;
++	};
++};
++
++&tlmm {
++	gpio_key_active: gpio-key-active-state {
++		pins = "gpio90", "gpio98";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	lid_switch_active: lid-switch-active-state {
++		pins = "gpio36", "gpio92";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-pull-up;
++	};
++
++	matrix_keypad_row_default: matrix-keypad-row-gpio-state {
++		pins = "gpio94", "gpio95", "gpio96", "gpio97";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	matrix_keypad_col_default: matrix-keypad-col-default-state {
++		pins = "gpio52", "gpio56", "gpio7", "gpio99", "gpio6";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	panel_gpios_default: panel-gpios-default-state {
++		pins = "gpio24", "gpio25", "gpio110";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-acer-t01.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-acer-t01.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4a60bd5fe85c1574cc5d871ea5b51ae109b2730
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-acer-t01.dts
+@@ -0,0 +1,393 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-pm8909.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-mpp.h>
++
++/ {
++	model = "Acer Liquid Z330";
++	compatible = "acer,t01", "qcom,msm8909";
++	chassis-type = "handset";
++
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		stdout-path = "serial0";
++
++		framebuffer@83201000 {
++			compatible = "simple-framebuffer";
++			reg = <0x83201000 (480 * 854 * 3)>;
++
++			width = <480>;
++			height = <854>;
++			stride = <(480 * 3)>;
++			format = "r8g8b8";
++
++			power-domains = <&gcc MDSS_GDSC>;
++
++			clocks = <&gcc GCC_MDSS_AHB_CLK>,
++				 <&gcc GCC_MDSS_AXI_CLK>,
++				 <&gcc GCC_MDSS_VSYNC_CLK>,
++				 <&gcc GCC_MDSS_MDP_CLK>,
++				 <&gcc GCC_MDSS_BYTE0_CLK>,
++				 <&gcc GCC_MDSS_PCLK0_CLK>,
++				 <&gcc GCC_MDSS_ESC0_CLK>;
++		};
++	};
++
++	reserved-memory {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		framebuffer@83201000 {
++			reg = <0x83201000 (480 * 854 * 3)>;
++			no-map;
++		};
++	};
++
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8909_pwm 0 100000>;
++
++		brightness-levels = <0 255>;
++		num-interpolated-steps = <255>;
++		default-brightness-level = <255>;
++	};
++
++	bat: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4350000>;
++		energy-full-design-microwatt-hours = <7600000>;
++		charge-full-design-microamp-hours = <2000000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4335000 100>, <4265000 95>,
++			<4207000 90>, <4152000 85>, <4101000 80>, <4051000 75>,
++			<3995000 70>, <3958000 65>, <3921000 60>, <3874000 55>,
++			<3838000 50>, <3815000 45>, <3797000 40>, <3783000 35>,
++			<3772000 30>, <3763000 25>, <3744000 20>, <3718000 16>,
++			<3692000 13>, <3689000 11>, <3688000 10>, <3687000 9>,
++			<3685000 8>, <3683000 7>, <3679000 6>, <3663000 5>,
++			<3620000 4>, <3555000 3>, <3461000 2>, <3312000 1>,
++			<3000000 0>;
++	};
++
++	flash-led-controller {
++		compatible = "sgmicro,sgm3140";
++		enable-gpios = <&tlmm 17 GPIO_ACTIVE_HIGH>;
++		flash-gpios = <&tlmm 16 GPIO_ACTIVE_HIGH>;
++
++		pinctrl-0 = <&camera_flash_default>;
++		pinctrl-names = "default";
++
++		flash_led: led {
++			function = LED_FUNCTION_FLASH;
++			color = <LED_COLOR_ID_WHITE>;
++		};
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&gpio_keys_default>;
++		pinctrl-names = "default";
++
++		label = "GPIO Buttons";
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++	};
++};
++
++&blsp_i2c1 {
++	status = "okay";
++
++	accelerometer@18 {
++		compatible = "bosch,bma222";
++		reg = <0x18>;
++
++		vddio-supply = <&pm8909_l6>;
++		vdd-supply = <&pm8909_l17>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <96 IRQ_TYPE_EDGE_RISING>,
++			     <65 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "INT1", "INT2";
++
++		pinctrl-0 = <&accel_int_default>;
++		pinctrl-names = "default";
++
++		mount-matrix = "0", "1", "0",
++			       "-1", "0", "0",
++			       "0", "0", "-1";
++	};
++
++	led-controller@45 {
++		compatible = "awinic,aw2013";
++		reg = <0x45>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		vcc-supply = <&pm8909_l17>;
++		vio-supply = <&pm8909_l6>;
++
++		led@0 {
++			reg = <0>;
++			led-max-microamp = <15000>;
++			function = LED_FUNCTION_INDICATOR;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led@1 {
++			reg = <1>;
++			led-max-microamp = <15000>;
++			function = LED_FUNCTION_INDICATOR;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led@2 {
++			reg = <2>;
++			led-max-microamp = <15000>;
++			function = LED_FUNCTION_INDICATOR;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++	};
++};
++
++&blsp_i2c5 {
++	status = "okay";
++
++	touchscreen@26 {
++		compatible = "mstar,msg2138";
++		reg = <0x26>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
++
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
++
++		vdd-supply = <&pm8909_l17>;
++		vddio-supply = <&pm8909_l6>;
++
++		touchscreen-size-x = <480>;
++		touchscreen-size-y = <854>;
++
++		pinctrl-0 = <&touchscreen_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&pm8909_bms {
++	monitored-battery = <&bat>;
++	power-supplies = <&pm8909_charger>;
++	status = "okay";
++};
++
++&pm8909_charger {
++	qcom,fast-charge-safe-current = <630000>;
++	qcom,fast-charge-safe-voltage = <4300000>;
++
++	monitored-battery = <&bat>;
++
++	status = "okay";
++};
++
++&pm8909_pwm {
++	pinctrl-0 = <&pwm_out>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&pm8909_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++	status = "okay";
++};
++
++&pm8909_vib {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	non-removable;
++	status = "okay";
++};
++
++&usb {
++	extcon = <&pm8909_charger>;
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_charger>;
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-system-load = <200000>;
++		regulator-allow-set-load;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&pm8909_mpps {
++	pwm_out: mpp2-state {
++		pins = "mpp2";
++		function = "digital";
++		power-source = <PM8916_MPP_VPH>;
++		output-low;
++		qcom,dtest = <1>;
++	};
++};
++
++&tlmm {
++	accel_int_default: accel-int-default-state {
++		pins = "gpio65", "gpio96";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	camera_flash_default: camera-flash-default-state {
++		pins = "gpio16", "gpio17";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio90";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	touchscreen_default: touchscreen-default-state {
++		reset-pins {
++			pins = "gpio12";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		touchscreen-pins {
++			pins = "gpio13";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-fareastone-smart506.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-fareastone-smart506.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..994b891126b4ee55ef556f3a6adf82dfc25e8b59
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-fareastone-smart506.dts
+@@ -0,0 +1,342 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-pm8909.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-mpp.h>
++
++/ {
++	model = "Fareastone Smart 506";
++	compatible = "fareastone,smart506", "qcom,msm8909";
++	chassis-type = "handset";
++
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		stdout-path = "serial0";
++	};
++
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8909_pwm 0 100000>;
++
++		brightness-levels = <0 255>;
++		num-interpolated-steps = <255>;
++		default-brightness-level = <255>;
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4350000>;
++		energy-full-design-microwatt-hours = <7600000>;
++		charge-full-design-microamp-hours = <2000000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4368000 100>, <4301000 95>,
++			<4242000 90>, <4184000 85>, <4128000 80>, <4075000 75>,
++			<4026000 70>, <3978000 65>, <3932000 60>, <3882000 55>,
++			<3848000 50>, <3823000 45>, <3803000 40>, <3786000 35>,
++			<3772000 30>, <3758000 25>, <3739000 20>, <3716000 16>,
++			<3692000 13>, <3688000 11>, <3686000 10>, <3686000 9>,
++			<3684000 8>, <3682000 7>, <3676000 6>, <3656000 5>,
++			<3612000 4>, <3552000 3>, <3469000 2>, <3331000 1>,
++			<3000000 0>;
++	};
++
++	flash-led-controller {
++		/* Actually leedcon,sl610w1d */
++		compatible = "sgmicro,sgm3140";
++		enable-gpios = <&tlmm 31 GPIO_ACTIVE_HIGH>;
++		flash-gpios = <&tlmm 32 GPIO_ACTIVE_HIGH>;
++
++		pinctrl-0 = <&camera_flash_default>;
++		pinctrl-names = "default";
++
++		flash_led: led {
++			function = LED_FUNCTION_FLASH;
++			color = <LED_COLOR_ID_WHITE>;
++		};
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&gpio_keys_default>;
++		pinctrl-names = "default";
++
++		label = "GPIO Buttons";
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++	};
++
++	gpio-leds {
++		compatible = "gpio-leds";
++
++		led-keypad-backlight {
++			function = LED_FUNCTION_KBD_BACKLIGHT;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
++
++			pinctrl-0 = <&gpio_leds_default>;
++			pinctrl-names = "default";
++		};
++	};
++};
++
++&blsp_i2c1 {
++	status = "okay";
++
++	accelerometer@18 {
++		compatible = "bosch,bma222";
++		reg = <0x18>;
++
++		vddio-supply = <&pm8909_l6>;
++		vdd-supply = <&pm8909_l17>;
++
++		interrupts-extended = <&tlmm 96 IRQ_TYPE_EDGE_RISING>,
++				      <&tlmm 65 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "INT1", "INT2";
++
++		pinctrl-0 = <&accel_int_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&blsp_i2c5 {
++	status = "okay";
++
++	touchscreen@5d {
++		compatible = "goodix,gt911";
++		reg = <0x5d>;
++
++		interrupts-extended = <&tlmm 13 IRQ_TYPE_EDGE_RISING>;
++
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
++
++		AVDD28-supply = <&pm8909_l17>;
++		VDDIO-supply = <&pm8909_l6>;
++
++		touchscreen-size-x = <720>;
++		touchscreen-size-y = <1280>;
++
++		pinctrl-0 = <&touchscreen_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&pm8909_bms {
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8909_charger>;
++	status = "okay";
++};
++
++&pm8909_charger {
++	qcom,vdd-safe = <4400000>;
++	qcom,ibat-safe = <360000>;
++
++	monitored-battery = <&battery>;
++
++	status = "okay";
++};
++
++&pm8909_pwm {
++	pinctrl-0 = <&pwm_out>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&pm8909_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++	status = "okay";
++};
++
++&pm8909_vib {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	non-removable;
++	status = "okay";
++};
++
++&usb {
++	extcon = <&pm8909_charger>;
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_charger>;
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-allow-set-load;
++		regulator-system-load = <200000>;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&pm8909_mpps {
++	pwm_out: mpp2-state {
++		pins = "mpp2";
++		function = "digital";
++		power-source = <PM8916_MPP_VPH>;
++		output-low;
++		qcom,dtest = <1>;
++	};
++};
++
++&tlmm {
++	accel_int_default: accel-int-default-state {
++		pins = "gpio65", "gpio96";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	camera_flash_default: camera-flash-default-state {
++		pins = "gpio31", "gpio32";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio90";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	gpio_leds_default: gpio-leds-default-state {
++		pins = "gpio98";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	touchscreen_default: touchscreen-default-state {
++		reset-pins {
++			pins = "gpio12";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		touchscreen-pins {
++			pins = "gpio13";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5000.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5000.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..127c6609270ea1d6f11f3cea8531a50803744933
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5000.dts
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-lenovo-lxf-p5x00.dtsi"
++
++/ {
++	model = "Lenovo Yoga Tab 3 8 LTE";
++	compatible = "lenovo,lxf-p5000", "qcom,msm8909";
++	chassis-type = "tablet";
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5100.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5100.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a26bd28196c2242fb76c4f613e2bc3395025b408
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5100.dts
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-lenovo-lxf-p5x00.dtsi"
++
++/ {
++	model = "Lenovo Yoga Tab 3 10 LTE";
++	compatible = "lenovo,lxf-p5100", "qcom,msm8909";
++	chassis-type = "tablet";
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5x00.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5x00.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..40f2f3ad6dabdd11eb25972a28fd33edd87726bf
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-lenovo-lxf-p5x00.dtsi
+@@ -0,0 +1,380 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-pm8909.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-mpp.h>
++
++/ {
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		stdout-path = "serial0";
++
++		framebuffer@83200000 {
++			compatible = "simple-framebuffer";
++			reg = <0x83200000 (800 * 1280 * 3)>;
++
++			width = <800>;
++			height = <1280>;
++			stride = <(1280 * 3)>;
++			format = "r8g8b8";
++
++			power-domains = <&gcc MDSS_GDSC>;
++
++			clocks = <&gcc GCC_MDSS_AHB_CLK>,
++				 <&gcc GCC_MDSS_AXI_CLK>,
++				 <&gcc GCC_MDSS_VSYNC_CLK>,
++				 <&gcc GCC_MDSS_MDP_CLK>,
++				 <&gcc GCC_MDSS_BYTE0_CLK>,
++				 <&gcc GCC_MDSS_PCLK0_CLK>,
++				 <&gcc GCC_MDSS_ESC0_CLK>;
++		};
++	};
++
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8909_pwm 0 100000>;
++
++		brightness-levels = <0 255>;
++		num-interpolated-steps = <255>;
++		default-brightness-level = <255>;
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4350000>;
++		energy-full-design-microwatt-hours = <7600000>;
++		charge-full-design-microamp-hours = <2000000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4335000 100>, <4265000 95>,
++			<4207000 90>, <4152000 85>, <4101000 80>, <4051000 75>,
++			<3995000 70>, <3958000 65>, <3921000 60>, <3874000 55>,
++			<3838000 50>, <3815000 45>, <3797000 40>, <3783000 35>,
++			<3772000 30>, <3763000 25>, <3744000 20>, <3718000 16>,
++			<3692000 13>, <3689000 11>, <3688000 10>, <3687000 9>,
++			<3685000 8>, <3683000 7>, <3679000 6>, <3663000 5>,
++			<3620000 4>, <3555000 3>, <3461000 2>, <3312000 1>,
++			<3000000 0>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&gpio_keys_default>;
++		pinctrl-names = "default";
++
++		label = "GPIO Buttons";
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++	};
++
++	gpio-hall-sensor {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&gpio_hall_sensor_default>;
++		pinctrl-names = "default";
++
++		label = "GPIO Hall Effect Sensor";
++
++		event-hall-sensor {
++			label = "Hall Effect Sensor";
++			gpios = <&tlmm 36 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_LID>;
++			linux,can-disable;
++		};
++	};
++
++	reg_ts_vdd: regulator-ts {
++		compatible = "regulator-fixed";
++		regulator-name = "reg_ts_vdd";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++
++		gpios = <&tlmm 92 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		pinctrl-0 = <&ts_vdd_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&blsp_i2c1 {
++	status = "okay";
++	/* TODO: add Bochs BMA223 accelerometer/ELAN EPL2102 light sensor here */
++	magnetometer@c {
++		compatible = "asahi-kasei,ak09911";
++		reg = <0x0c>;
++
++		vdd-supply = <&pm8909_l17>;
++		vid-supply = <&pm8909_l6>;
++
++		reset-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
++
++		pinctrl-0 = <&magnetometer_default>;
++		pinctrl-names = "default";
++	};
++
++	led-controller@68 {
++		compatible = "si-en,sn3191";
++		reg = <0x68>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		shutdown-gpios = <&tlmm 27 GPIO_ACTIVE_HIGH>;
++
++		led@1 {
++			reg = <1>;
++			function = LED_FUNCTION_INDICATOR;
++			color = <LED_COLOR_ID_WHITE>;
++			led-max-microamp = <5000>;
++		};
++	};
++};
++
++&blsp_i2c5 {
++	status = "okay";
++
++	touchscreen@6c {
++		compatible = "hideep,hideep-ts";
++		reg = <0x6c>;
++
++		interrupts-extended = <&tlmm 13 IRQ_TYPE_EDGE_FALLING>;
++
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
++
++		vdd-supply = <&reg_ts_vdd>;
++		vid-supply = <&pm8909_l6>;
++
++		touchscreen-size-x = <800>;
++		touchscreen-size-y = <1280>;
++
++		pinctrl-0 = <&touchscreen_default>;
++		pinctrl-names = "default";
++	};
++};
++
++&blsp_i2c6 {
++	status = "okay";
++
++	fuel-gauge@55 {
++		compatible = "ti,bq27500";
++		reg = <0x55>;
++		monitored-battery = <&battery>;
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&pm8909_mpps {
++	pwm_out: mpp2-state {
++		pins = "mpp2";
++		function = "digital";
++		power-source = <PM8916_MPP_VPH>;
++		output-low;
++		qcom,dtest = <1>;
++	};
++};
++
++&pm8909_pwm {
++	pinctrl-0 = <&pwm_out>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&pm8909_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++	status = "okay";
++};
++
++/* FIXME: Set up smb358 properly for the usb */
++&pm8909_usbin {
++	status = "okay";
++};
++
++&pm8909_vib {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	status = "okay";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-system-load = <200000>;
++		regulator-allow-set-load;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&usb {
++	dr_mode = "peripheral";
++	extcon = <&pm8909_usbin>;
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_usbin>;
++	status = "okay";
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&tlmm {
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio90";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	gpio_hall_sensor_default: gpio-hall-sensor-default-state {
++		pins = "gpio36";
++		function = "gpio";
++		drive-strength = <10>;
++		bias-disable;
++	};
++
++	magnetometer_default: magnetometer-default-state {
++		pins = "gpio94";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	touchscreen_default: touchscreen-default-state {
++		reset-pins {
++			pins = "gpio12";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		touchscreen-pins {
++			pins = "gpio13";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-pull-up;
++		};
++	};
++
++	ts_vdd_default: ts_vdd_default-state {
++		vdd-pins {
++			pins = "gpio92";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..709f4813d4135981adba06fe26e5a0fa4f8bd170
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi
+@@ -0,0 +1,354 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "qcom-msm8909-pm8909.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
++#include <dt-bindings/pinctrl/qcom,pmic-mpp.h>
++
++/ {
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		stdout-path = "serial0";
++	};
++
++	reserved-memory {
++		/delete-node/ rmtfs@87c00000;
++		/delete-node/ mpss@88000000;
++		/delete-node/ wcnss@8d500000;
++		reserved@84a00000 {
++			reg = <0x84a00000 0x400000>;
++			no-map;
++		};
++		mpss_mem: mpss@88000000 {
++			reg = <0x88000000 0x05000000>;
++			no-map;
++		};
++		wcnss_mem: wcnss@8d000000 {
++			reg = <0x8d000000 0x700000>;
++			no-map;
++		};
++		/* On downstream, this address is set by the bootloader */
++		rmtfs@9e900000 {
++			compatible = "qcom,rmtfs-mem";
++			reg = <0x9e900000 0x300000>;
++			no-map;
++
++			qcom,client-id = <1>;
++		};
++	};
++
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8909_pwm 0 100000>;
++
++		brightness-levels = <0 4 8 16 32 64 128 255>;
++		num-interpolated-steps = <2>;
++		default-brightness-level = <10>;
++	};
++
++	bat: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4200000>;
++		energy-full-design-microwatt-hours = <5700000>;
++		charge-full-design-microamp-hours = <1500000>;
++
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4186000 100>, <4122000 95>,
++			<4078000 90>, <4033000 85>, <3982000 80>, <3958000 75>,
++			<3928000 70>, <3899000 65>, <3866000 60>, <3831000 55>,
++			<3808000 50>, <3793000 45>, <3782000 40>, <3775000 35>,
++			<3769000 30>, <3758000 25>, <3740000 20>, <3718000 16>,
++			<3696000 13>, <3689000 11>, <3688000 10>, <3687000 9>,
++			<3685000 8>, <3682000 7>, <3672000 6>, <3643000 5>,
++			<3596000 4>, <3532000 3>, <3448000 2>, <3315000 1>,
++			<3000000 0>;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&gpio_key_active>;
++		pinctrl-names = "default";
++
++		key-star {
++			wakeup-source;
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_NUMERIC_STAR>;
++			debounce-interval = <15>;
++			linux,can-disable;
++		};
++	};
++
++	matrix_keypad: keypad {
++		status = "disabled";
++		compatible = "gpio-matrix-keypad";
++
++		col-scan-delay-us = <7>;
++		debounce-delay-ms = <10>;
++		gpio-activelow;
++		pinctrl-0 = <&matrix_keypad_row_default &matrix_keypad_col_default>;
++		pinctrl-names = "default";
++
++		row-gpios = <&tlmm 97 GPIO_ACTIVE_LOW
++			&tlmm 96 GPIO_ACTIVE_LOW
++			&tlmm 95 GPIO_ACTIVE_LOW
++			&tlmm 94 GPIO_ACTIVE_LOW>;
++
++		col-gpios = <&tlmm 0 GPIO_ACTIVE_LOW
++			&tlmm 3 GPIO_ACTIVE_LOW
++			&tlmm 7 GPIO_ACTIVE_LOW
++			&tlmm 99 GPIO_ACTIVE_LOW
++			&tlmm 6 GPIO_ACTIVE_LOW
++			&tlmm 1 GPIO_ACTIVE_LOW>;
++
++		/* Specify linux,keypad in device dts */
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		pinctrl-0 = <&keypad_backlight_default>;
++		pinctrl-names = "default";
++
++		led-0 {
++			function = LED_FUNCTION_KBD_BACKLIGHT;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&pm8909_gpios 1 GPIO_ACTIVE_HIGH>;
++		};
++	};
++};
++
++&blsp_spi5 {
++	status = "okay";
++
++	panel: display@0 {
++		/* Specify panel compatible and physical size in device dts */
++		compatible = "panel-mipi-dbi-spi";
++		reg = <0>;
++		backlight = <&backlight>;
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
++		dc-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		spi-max-frequency = <50000000>;
++		power-supply = <&pm8909_l17>;
++		io-supply = <&pm8909_l6>;
++
++		pinctrl-0 = <&panel_gpios_default>;
++		pinctrl-names = "default";
++
++		status = "disabled";
++
++		panel-timing {
++			hactive = <240>;
++			vactive = <320>;
++			hback-porch = <0>;
++			vback-porch = <0>;
++			hfront-porch = <0>;
++			vfront-porch = <0>;
++			hsync-len = <0>;
++			vsync-len = <0>;
++			clock-frequency = <(240 * 320 * 30)>; /* 30 fps */
++		};
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&mpss {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	non-removable;
++	status = "okay";
++};
++
++&pm8909_bms {
++	monitored-battery = <&bat>;
++	power-supplies = <&pm8909_charger>;
++	status = "okay";
++};
++
++&pm8909_charger {
++	qcom,fast-charge-safe-current = <270000>;
++	qcom,fast-charge-safe-voltage = <4150000>;
++
++	monitored-battery = <&bat>;
++
++	status = "okay";
++};
++
++&pm8909_pwm {
++	pinctrl-0 = <&pwm_out>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&pm8909_resin {
++	linux,code = <KEY_NUMERIC_POUND>;
++	status = "okay";
++};
++
++&usb {
++	extcon = <&pm8909_charger>;
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_charger>;
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-allow-set-load;
++		regulator-system-load = <200000>;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&pm8909_gpios {
++	keypad_backlight_default: keypad-backlight-default-state {
++		pins = "gpio1";
++		function = PMIC_GPIO_FUNC_NORMAL;
++		power-source = <PM8916_GPIO_L2>;
++		output-low;
++	};
++};
++
++&pm8909_mpps {
++	pwm_out: mpp2-state {
++		pins = "mpp2";
++		function = "digital";
++		power-source = <PM8916_MPP_VPH>;
++		output-low;
++		qcom,dtest = <1>;
++	};
++};
++
++&tlmm {
++	gpio_key_active: gpio-key-active-state {
++		pins = "gpio90";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	matrix_keypad_row_default: matrix-keypad-row-default-state {
++		pins = "gpio94", "gpio95", "gpio96", "gpio97";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	matrix_keypad_col_default: matrix-keypad-col-default-state {
++		pins = "gpio0", "gpio3", "gpio7", "gpio99", "gpio6", "gpio1";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	panel_gpios_default: panel-gpios-default-state {
++		pins = "gpio24", "gpio25", "gpio110";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8fa1bccb694cac3923b31774a11ee36b01a4a66
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo.dts
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++#include "qcom-msm8909-nokia-leo-common.dtsi"
++#include <dt-bindings/input/input.h>
++
++/ {
++	model = "Nokia 6300 4G";
++	compatible = "nokia,leo", "qcom,msm8909";
++	chassis-type = "handset";
++};
++
++&matrix_keypad {
++	linux,keymap = <
++		MATRIX_KEY(0, 0, KEY_KBD_LCD_MENU1)
++		MATRIX_KEY(0, 1, KEY_1)
++		MATRIX_KEY(0, 2, KEY_4)
++		MATRIX_KEY(0, 3, KEY_7)
++		MATRIX_KEY(0, 4, KEY_NUMERIC_STAR)
++		MATRIX_KEY(0, 5, KEY_PICKUP_PHONE)
++
++		MATRIX_KEY(1, 0, KEY_MENU)
++		MATRIX_KEY(1, 1, KEY_2)
++		MATRIX_KEY(1, 2, KEY_5)
++		MATRIX_KEY(1, 3, KEY_8)
++		MATRIX_KEY(1, 4, KEY_0)
++		MATRIX_KEY(1, 5, KEY_HANGUP_PHONE)
++
++		MATRIX_KEY(2, 0, KEY_LEFT)
++		MATRIX_KEY(2, 1, KEY_3)
++		MATRIX_KEY(2, 2, KEY_6)
++		MATRIX_KEY(2, 3, KEY_9)
++		MATRIX_KEY(2, 4, KEY_NUMERIC_POUND)
++		MATRIX_KEY(2, 5, KEY_KBD_LCD_MENU2)
++
++		MATRIX_KEY(3, 0, KEY_DOWN)
++		MATRIX_KEY(3, 1, KEY_BACKSPACE)
++		MATRIX_KEY(3, 2, KEY_RIGHT)
++		MATRIX_KEY(3, 3, KEY_ENTER)
++		MATRIX_KEY(3, 4, KEY_UP)
++	>;
++	status = "okay";
++};
++
++&panel {
++	compatible = "nokia,leo-gc9305-hlt-24-panel", "panel-mipi-dbi-spi";
++	width-mm = <36>;
++	height-mm = <48>;
++	status = "okay";
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-sparkler.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-sparkler.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..21e052a4ed2213846053e9f7aca6b1aca8fa3b20
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-sparkler.dts
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++#include "qcom-msm8909-nokia-leo-common.dtsi"
++#include <dt-bindings/input/input.h>
++
++/ {
++	model = "Nokia 8000 4G";
++	compatible = "nokia,sparkler", "qcom,msm8909";
++	chassis-type = "handset";
++};
++
++&matrix_keypad {
++	linux,keymap = <
++		MATRIX_KEY(0, 0, KEY_PICKUP_PHONE)
++		MATRIX_KEY(0, 1, KEY_1)
++		MATRIX_KEY(0, 2, KEY_4)
++		MATRIX_KEY(0, 3, KEY_7)
++		MATRIX_KEY(0, 4, KEY_NUMERIC_STAR)
++		MATRIX_KEY(0, 5, KEY_MENU)
++
++		MATRIX_KEY(1, 0, KEY_KBD_LCD_MENU1)
++		MATRIX_KEY(1, 1, KEY_2)
++		MATRIX_KEY(1, 2, KEY_5)
++		MATRIX_KEY(1, 3, KEY_8)
++		MATRIX_KEY(1, 4, KEY_0)
++		MATRIX_KEY(1, 5, KEY_BACKSPACE)
++
++		MATRIX_KEY(2, 0, KEY_LEFT)
++		MATRIX_KEY(2, 1, KEY_3)
++		MATRIX_KEY(2, 2, KEY_6)
++		MATRIX_KEY(2, 3, KEY_9)
++		MATRIX_KEY(2, 4, KEY_NUMERIC_POUND)
++		MATRIX_KEY(2, 5, KEY_HANGUP_PHONE)
++
++		MATRIX_KEY(3, 0, KEY_ENTER)
++		MATRIX_KEY(3, 1, KEY_KBD_LCD_MENU2)
++		MATRIX_KEY(3, 2, KEY_RIGHT)
++		MATRIX_KEY(3, 3, KEY_UP)
++		MATRIX_KEY(3, 4, KEY_DOWN)
++	>;
++	status = "okay";
++};
++
++&panel {
++	compatible = "nokia,sparkler-gc9307-hlt-28-panel", "panel-mipi-dbi-spi";
++	width-mm = <42>;
++	height-mm = <56>;
++	status = "okay";
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-pm8909.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909-pm8909.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1829c36be6c68dea4c098ec6abee8f11efdd525
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-pm8909.dtsi
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++#include "qcom-msm8909.dtsi"
++#include "qcom-pm8909.dtsi"
++
++&mpss {
++	pll-supply = <&pm8909_l7>;
++};
++
++&sdhc_1 {
++	vmmc-supply = <&pm8909_l8>;
++	vqmmc-supply = <&pm8909_l5>;
++};
++
++&sdhc_2 {
++	vmmc-supply = <&pm8909_l11>;
++	vqmmc-supply = <&pm8909_l12>;
++};
++
++&usb_hs_phy {
++	v1p8-supply = <&pm8909_l7>;
++	v3p3-supply = <&pm8909_l13>;
++};
++
++&wcnss {
++	vddpx-supply = <&pm8909_l7>;
++};
++
++&wcnss_iris {
++	vddxo-supply = <&pm8909_l7>;
++	vddrfa-supply = <&pm8909_l10>;
++	vddpa-supply = <&pm8909_l9>;
++	vdddig-supply = <&pm8909_l5>;
++};
++
++&rpm_requests {
++	smd_rpm_regulators: pm8909-regulators {
++		compatible = "qcom,rpm-pm8909-regulators";
++
++		/* pm8909_s1 is managed by rpmpd (MSM8909_VDDCX) */
++		pm8909_s2: s2 {};
++
++		pm8909_l1: l1 {};
++		pm8909_l2: l2 {};
++		/* pm8909_l3 is managed by rpmpd (MSM8909_VDDMX) */
++		pm8909_l4: l4 {};
++		pm8909_l5: l5 {};
++		pm8909_l6: l6 {};
++		pm8909_l7: l7 {};
++		pm8909_l8: l8 {};
++		pm8909_l9: l9 {};
++		pm8909_l10: l10 {};
++		pm8909_l11: l11 {};
++		pm8909_l12: l12 {};
++		pm8909_l13: l13 {};
++		pm8909_l14: l14 {};
++		pm8909_l15: l15 {};
++		/* pm8909_l16 is missing in PM8909 */
++		pm8909_l17: l17 {};
++		pm8909_l18: l18 {};
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-zte-sapphire.dts b/arch/arm/boot/dts/qcom/qcom-msm8909-zte-sapphire.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0b525730873abce8ffbdb71432b9e37288b3797
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-zte-sapphire.dts
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++/dts-v1/;
++
++#include "qcom-msm8909-pm8909.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++	model = "ZTE N818S";
++	compatible = "zte,sapphire", "qcom,msm8909";
++	chassis-type = "handset";
++
++	aliases {
++		serial0 = &blsp_uart1;
++	};
++
++	chosen {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++		stdout-path = "serial0";
++
++		framebuffer@83200036 {
++			compatible = "simple-framebuffer";
++
++			/*
++			 * The downstream bootloader gives us this unaligned framebuffer.
++			 * We should also have a memory-region here, however memory-regions
++			 * must be page-aligned, and with 0x83200000 the image is distorted
++			 */
++
++			reg = <0x83200036 (480 * 800 * 3)>;
++			width = <480>;
++			height = <800>;
++			stride = <(480 * 3)>;
++			format = "r8g8b8";
++
++			power-domains = <&gcc MDSS_GDSC>;
++
++			clocks = <&gcc GCC_MDSS_AHB_CLK>,
++				 <&gcc GCC_MDSS_AXI_CLK>,
++				 <&gcc GCC_MDSS_VSYNC_CLK>,
++				 <&gcc GCC_MDSS_MDP_CLK>,
++				 <&gcc GCC_MDSS_BYTE0_CLK>,
++				 <&gcc GCC_MDSS_PCLK0_CLK>,
++				 <&gcc GCC_MDSS_ESC0_CLK>;
++		};
++	};
++
++	reserved-memory {
++		/*
++		 * The reserved memory for the framebuffer should start at 0x83200036
++		 * However this causes a crash, as memory reserves must align to page boundaries.
++		 * Therefore we must align it and add the extra 0x36 to the size.
++		 */
++
++		cont_splash_mem: memory@83200000 {
++			reg = <0x83200000 (0x36 + (480 * 800 * 3))>;
++			no-map;
++		};
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&gpio_keys_default>;
++		pinctrl-names = "default";
++
++		label = "GPIO Buttons";
++
++		button-volume-up {
++			label = "Volume Up";
++			gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++		};
++
++		button-volume-down {
++			label = "Volume Down";
++			gpios = <&tlmm 91 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEDOWN>;
++		};
++	};
++};
++
++&blsp_uart1 {
++	status = "okay";
++};
++
++&pm8909_usbin {
++	status = "okay";
++};
++
++&pm8909_vib {
++	status = "okay";
++};
++
++&sdhc_1 {
++	status = "okay";
++};
++
++&sdhc_2 {
++	non-removable;
++	status = "okay";
++};
++
++&usb {
++	extcon = <&pm8909_usbin>;
++	dr_mode = "peripheral";
++	status = "okay";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8909_usbin>;
++};
++
++&wcnss {
++	status = "okay";
++};
++
++&wcnss_iris {
++	compatible = "qcom,wcn3620";
++};
++
++&smd_rpm_regulators {
++	s2 {
++		regulator-min-microvolt = <1850000>;
++		regulator-max-microvolt = <1850000>;
++	};
++
++	l1 {
++		regulator-min-microvolt = <1000000>;
++		regulator-max-microvolt = <1000000>;
++	};
++
++	l2 {
++		regulator-min-microvolt = <1200000>;
++		regulator-max-microvolt = <1200000>;
++	};
++
++	l4 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l5 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l6 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l7 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
++	l8 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2900000>;
++	};
++
++	l9 {
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3300000>;
++	};
++
++	l10 {
++		regulator-min-microvolt = <1225000>;
++		regulator-max-microvolt = <1300000>;
++	};
++
++	l11 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++		regulator-system-load = <200000>;
++		regulator-allow-set-load;
++	};
++
++	l12 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <2950000>;
++	};
++
++	l13 {
++		regulator-min-microvolt = <3075000>;
++		regulator-max-microvolt = <3075000>;
++	};
++
++	l14 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l15 {
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++
++	l18 {
++		regulator-min-microvolt = <2700000>;
++		regulator-max-microvolt = <2700000>;
++	};
++};
++
++&tlmm {
++	gpio_keys_default: gpio-keys-default-state {
++		pins = "gpio90", "gpio91";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..54732effd2d30cf97b99caff4b81de73c9a36338
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+@@ -0,0 +1,1577 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2014-2019, The Linux Foundation. All rights reserved.
++ */
++
++#include <dt-bindings/clock/qcom,gcc-msm8909.h>
++#include <dt-bindings/clock/qcom,rpmcc.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/interrupt-controller/arm-gic.h>
++#include <dt-bindings/power/qcom-rpmpd.h>
++#include <dt-bindings/thermal/thermal.h>
++
++/ {
++	#address-cells = <1>;
++	#size-cells = <1>;
++	interrupt-parent = <&intc>;
++
++	aliases {
++		mmc0 = &sdhc_1; /* SDC1 eMMC slot */
++		mmc1 = &sdhc_2; /* SDC2 SD card slot */
++	};
++
++	chosen { };
++
++	clocks {
++		xo_board: xo-board {
++			compatible = "fixed-clock";
++			#clock-cells = <0>;
++			clock-frequency = <19200000>;
++		};
++
++		sleep_clk: sleep-clk {
++			compatible = "fixed-clock";
++			#clock-cells = <0>;
++			clock-frequency = <32768>;
++		};
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		cpu0: cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a7";
++			reg = <0x0>;
++			next-level-cache = <&L2_0>;
++			enable-method = "qcom,msm8909-smp";
++			clocks = <&apcs>;
++			#cooling-cells = <2>;
++			power-domains = <&rpmpd MSM8909_VDDCX_AO>;
++			power-domain-names = "perf";
++			operating-points-v2 = <&cpu_opp_table>;
++			cpu-idle-states = <&CPU_SLEEP_0>;
++			qcom,acc = <&cpu0_acc>;
++			qcom,saw = <&cpu0_saw>;
++		};
++
++		cpu1: cpu@1 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a7";
++			reg = <0x1>;
++			next-level-cache = <&L2_0>;
++			enable-method = "qcom,msm8909-smp";
++			clocks = <&apcs>;
++			#cooling-cells = <2>;
++			power-domains = <&rpmpd MSM8909_VDDCX_AO>;
++			power-domain-names = "perf";
++			operating-points-v2 = <&cpu_opp_table>;
++			cpu-idle-states = <&CPU_SLEEP_0>;
++			qcom,acc = <&cpu1_acc>;
++			qcom,saw = <&cpu1_saw>;
++		};
++
++		cpu2: cpu@2 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a7";
++			reg = <0x2>;
++			next-level-cache = <&L2_0>;
++			enable-method = "qcom,msm8909-smp";
++			clocks = <&apcs>;
++			#cooling-cells = <2>;
++			power-domains = <&rpmpd MSM8909_VDDCX_AO>;
++			power-domain-names = "perf";
++			operating-points-v2 = <&cpu_opp_table>;
++			cpu-idle-states = <&CPU_SLEEP_0>;
++			qcom,acc = <&cpu2_acc>;
++			qcom,saw = <&cpu2_saw>;
++		};
++
++		cpu3: cpu@3 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a7";
++			reg = <0x3>;
++			next-level-cache = <&L2_0>;
++			enable-method = "qcom,msm8909-smp";
++			clocks = <&apcs>;
++			#cooling-cells = <2>;
++			power-domains = <&rpmpd MSM8909_VDDCX_AO>;
++			power-domain-names = "perf";
++			operating-points-v2 = <&cpu_opp_table>;
++			cpu-idle-states = <&CPU_SLEEP_0>;
++			qcom,acc = <&cpu3_acc>;
++			qcom,saw = <&cpu3_saw>;
++		};
++
++		L2_0: l2-cache {
++			compatible = "cache";
++			cache-level = <2>;
++		};
++
++		idle-states {
++			CPU_SLEEP_0: cpu-sleep-0 {
++				compatible = "qcom,idle-state-spc";
++				idle-state-name = "standalone-power-collapse";
++				entry-latency-us = <180>;
++				exit-latency-us = <240>;
++				min-residency-us = <1260>;
++				local-timer-stop;
++			};
++		};
++	};
++
++	cpu_opp_table: cpu-opp-table {
++		compatible = "operating-points-v2-kryo-cpu", "operating-points-v2";
++		nvmem-cells = <&cpu_speedbin>;
++		opp-shared;
++
++		/*
++		 * The lower CPU frequencies are meant to be 200, 400, 533 and
++		 * 800 MHz. However, they are generated from GPLL0 which does
++		 * not run at exactly 800 MHz but rather 799999804 Hz.
++		 */
++		opp-199999951 {
++			opp-hz = /bits/ 64 <199999951>;
++			required-opps = <&rpmpd_opp_ret>;
++			opp-supported-hw = <0xff>;
++		};
++		opp-399999902 {
++			opp-hz = /bits/ 64 <399999902>;
++			required-opps = <&rpmpd_opp_svs_soc>;
++			opp-supported-hw = <0xff>;
++		};
++		opp-533333202 {
++			opp-hz = /bits/ 64 <533333202>;
++			required-opps = <&rpmpd_opp_svs_soc>;
++			opp-supported-hw = <0xff>;
++		};
++		opp-799999804 {
++			opp-hz = /bits/ 64 <799999804>;
++			required-opps = <&rpmpd_opp_nom>;
++			opp-supported-hw = <0xff>;
++		};
++		/* Higher CPU frequencies are generated with the A7PLL */
++		opp-998400000 {
++			opp-hz = /bits/ 64 <998400000>;
++			required-opps = <&rpmpd_opp_nom>;
++			opp-supported-hw = <0x5>;
++		};
++		opp-1094400000 {
++			opp-hz = /bits/ 64 <1094400000>;
++			required-opps = <&rpmpd_opp_super_turbo>;
++			opp-supported-hw = <0x5>;
++		};
++		opp-1248000000 {
++			opp-hz = /bits/ 64 <1248000000>;
++			required-opps = <&rpmpd_opp_super_turbo>;
++			opp-supported-hw = <0x1>;
++		};
++		opp-1267200000 {
++			opp-hz = /bits/ 64 <1267200000>;
++			required-opps = <&rpmpd_opp_super_turbo>;
++			opp-supported-hw = <0x1>;
++		};
++	};
++
++	firmware {
++		scm: scm {
++			compatible = "qcom,scm-msm8916", "qcom,scm";
++			clocks = <&gcc GCC_CRYPTO_CLK>,
++				 <&gcc GCC_CRYPTO_AXI_CLK>,
++				 <&gcc GCC_CRYPTO_AHB_CLK>;
++			clock-names = "core", "bus", "iface";
++			qcom,dload-mode = <&tcsr 0x6100>;
++		};
++	};
++
++	memory@80000000 {
++		device_type = "memory";
++		/* We expect the bootloader to fill in the reg */
++		reg = <0x80000000 0x0>;
++	};
++
++	pmu {
++		compatible = "arm,cortex-a7-pmu";
++		interrupts = <GIC_PPI 7 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_HIGH)>;
++	};
++
++	reserved-memory {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		tz-apps@87a00000 {
++			reg = <0x87a00000 0x200000>;
++			no-map;
++		};
++		rmtfs@87c00000 {
++			compatible = "qcom,rmtfs-mem";
++			reg = <0x87c00000 0xe0000>;
++			no-map;
++
++			qcom,client-id = <1>;
++		};
++		rfsa@87ce0000 {
++			reg = <0x87ce0000 0x20000>;
++			no-map;
++		};
++		smem@87d00000 {
++			compatible = "qcom,smem";
++			reg = <0x87d00000 0x100000>;
++			no-map;
++
++			hwlocks = <&tcsr_mutex 3>;
++			qcom,rpm-msg-ram = <&rpm_msg_ram>;
++		};
++		tz@87e00000 {
++			reg = <0x87e00000 0x200000>;
++			no-map;
++		};
++
++		mpss_mem: mpss@88000000 {
++			reg = <0x88000000 0x05500000>;
++			no-map;
++		};
++		wcnss_mem: wcnss@8d500000 {
++			reg = <0x8d500000 0x700000>;
++			no-map;
++		};
++		mba_mem: mba@8dc00000 {
++			reg = <0x8dc00000 0x100000>;
++			no-map;
++		};
++	};
++
++	smd {
++		compatible = "qcom,smd";
++
++		rpm {
++			interrupts = <GIC_SPI 168 IRQ_TYPE_EDGE_RISING>;
++			qcom,ipc = <&apcs 8 0>;
++			qcom,smd-edge = <15>;
++
++			rpm_requests: rpm-requests {
++				compatible = "qcom,rpm-msm8909";
++				qcom,smd-channels = "rpm_requests";
++
++				rpmcc: clock-controller {
++					compatible = "qcom,rpmcc-msm8909", "qcom,rpmcc";
++					#clock-cells = <1>;
++					clocks = <&xo_board>;
++					clock-names = "xo";
++				};
++
++				rpmpd: power-controller {
++					compatible = "qcom,msm8909-rpmpd";
++					#power-domain-cells = <1>;
++					operating-points-v2 = <&rpmpd_opp_table>;
++
++					rpmpd_opp_table: opp-table {
++						compatible = "operating-points-v2";
++
++						rpmpd_opp_ret: opp1 {
++							opp-level = <1>;
++						};
++						rpmpd_opp_svs_krait: opp2 {
++							opp-level = <2>;
++						};
++						rpmpd_opp_svs_soc: opp3 {
++							opp-level = <3>;
++						};
++						rpmpd_opp_nom: opp4 {
++							opp-level = <4>;
++						};
++						rpmpd_opp_turbo: opp5 {
++							opp-level = <5>;
++						};
++						rpmpd_opp_super_turbo: opp6 {
++							opp-level = <6>;
++						};
++					};
++				};
++			};
++		};
++	};
++
++	smp2p-hexagon {
++		compatible = "qcom,smp2p";
++		qcom,smem = <435>, <428>;
++
++		interrupts = <GIC_SPI 27 IRQ_TYPE_EDGE_RISING>;
++
++		qcom,ipc = <&apcs 8 14>;
++
++		qcom,local-pid = <0>;
++		qcom,remote-pid = <1>;
++
++		hexagon_smp2p_out: master-kernel {
++			qcom,entry-name = "master-kernel";
++
++			#qcom,smem-state-cells = <1>;
++		};
++
++		hexagon_smp2p_in: slave-kernel {
++			qcom,entry-name = "slave-kernel";
++
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++	};
++
++	smp2p-wcnss {
++		compatible = "qcom,smp2p";
++		qcom,smem = <451>, <431>;
++
++		interrupts = <GIC_SPI 143 IRQ_TYPE_EDGE_RISING>;
++
++		qcom,ipc = <&apcs 8 18>;
++
++		qcom,local-pid = <0>;
++		qcom,remote-pid = <4>;
++
++		wcnss_smp2p_out: master-kernel {
++			qcom,entry-name = "master-kernel";
++
++			#qcom,smem-state-cells = <1>;
++		};
++
++		wcnss_smp2p_in: slave-kernel {
++			qcom,entry-name = "slave-kernel";
++
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++	};
++
++	smsm {
++		compatible = "qcom,smsm";
++
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		qcom,ipc-1 = <&apcs 8 13>;
++		qcom,ipc-3 = <&apcs 8 19>;
++
++		apps_smsm: apps@0 {
++			reg = <0>;
++
++			#qcom,smem-state-cells = <1>;
++		};
++
++		hexagon_smsm: hexagon@1 {
++			reg = <1>;
++			interrupts = <GIC_SPI 26 IRQ_TYPE_EDGE_RISING>;
++
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++
++		wcnss_smsm: wcnss@6 {
++			reg = <6>;
++			interrupts = <GIC_SPI 144 IRQ_TYPE_EDGE_RISING>;
++
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++	};
++
++	soc: soc@0 {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		rng@22000 {
++			compatible = "qcom,prng";
++			reg = <0x00022000 0x200>;
++			clocks = <&gcc GCC_PRNG_AHB_CLK>;
++			clock-names = "core";
++		};
++
++		qfprom: qfprom@5c000 {
++			compatible = "qcom,qfprom";
++			reg = <0x0005c000 0x1000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			cpu_speedbin: speedbin@c {
++				reg = <0x0c 0x1>;
++				bits = <2 3>;
++			};
++
++			tsens_s0_p1: s0-p1@a0 {
++				reg = <0xa0 0x1>;
++				bits = <0 6>;
++			};
++			tsens_s0_p2: s0-p2@a0 {
++				reg = <0xa0 0x2>;
++				bits = <6 6>;
++			};
++			tsens_s1_p1: s1-p1@a1 {
++				reg = <0xa1 0x2>;
++				bits = <4 6>;
++			};
++			tsens_s1_p2: s1-p2@a2 {
++				reg = <0xa2 0x1>;
++				bits = <2 6>;
++			};
++			tsens_s2_p1: s2-p1@a3 {
++				reg = <0xa3 0x1>;
++				bits = <0 6>;
++			};
++			tsens_s2_p2: s2-p2@a3 {
++				reg = <0xa3 0x2>;
++				bits = <6 6>;
++			};
++			tsens_s3_p1: s3-p1@a4 {
++				reg = <0xa4 0x2>;
++				bits = <4 6>;
++			};
++			tsens_s3_p2: s3-p2@a5 {
++				reg = <0xa5 0x1>;
++				bits = <2 6>;
++			};
++			tsens_s4_p1: s4-p1@a6 {
++				reg = <0xa6 0x1>;
++				bits = <0 6>;
++			};
++			tsens_s4_p2: s4-p2@a6 {
++				reg = <0xa6 0x2>;
++				bits = <6 6>;
++			};
++			tsens_base1: base1@dc {
++				reg = <0xdc 0x1>;
++				bits = <0 8>;
++			};
++			tsens_base2: base2@dd {
++				reg = <0xdd 0x1>;
++				bits = <0 8>;
++			};
++			tsens_mode: mode@de {
++				reg = <0xde 0x1>;
++				bits = <0 3>;
++			};
++		};
++
++		rpm_msg_ram: sram@60000 {
++			compatible = "qcom,rpm-msg-ram";
++			reg = <0x00060000 0x8000>;
++		};
++
++		sram@290000 {
++			compatible = "qcom,rpm-stats";
++			reg = <0x00290000 0x10000>;
++		};
++
++		tsens: thermal-sensor@4a9000 {
++			compatible = "qcom,msm8909-tsens", "qcom,tsens-v0_1";
++			reg = <0x004a9000 0x1000>, /* TM */
++			      <0x004a8000 0x1000>; /* SROT */
++			nvmem-cells = <&tsens_mode>,
++				      <&tsens_base1>, <&tsens_base2>,
++				      <&tsens_s0_p1>, <&tsens_s0_p2>,
++				      <&tsens_s1_p1>, <&tsens_s1_p2>,
++				      <&tsens_s2_p1>, <&tsens_s2_p2>,
++				      <&tsens_s3_p1>, <&tsens_s3_p2>,
++				      <&tsens_s4_p1>, <&tsens_s4_p2>;
++			nvmem-cell-names = "mode",
++					   "base1", "base2",
++					   "s0_p1", "s0_p2",
++					   "s1_p1", "s1_p2",
++					   "s2_p1", "s2_p2",
++					   "s3_p1", "s3_p2",
++					   "s4_p1", "s4_p2";
++			interrupts = <GIC_SPI 184 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "uplow";
++			#thermal-sensor-cells = <1>;
++			#qcom,sensors = <5>;
++		};
++
++		restart@4ab000 {
++			compatible = "qcom,pshold";
++			reg = <0x004ab000 0x4>;
++		};
++
++		tlmm: pinctrl@1000000 {
++			compatible = "qcom,msm8909-tlmm";
++			reg = <0x01000000 0x300000>;
++			interrupts = <GIC_SPI 208 IRQ_TYPE_LEVEL_HIGH>;
++			gpio-controller;
++			#gpio-cells = <2>;
++			gpio-ranges = <&tlmm 0 0 117>;
++			interrupt-controller;
++			#interrupt-cells = <2>;
++
++			blsp_i2c1_default: blsp-i2c1-default-state {
++				pins = "gpio6", "gpio7";
++				function = "blsp_i2c1";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c1_sleep: blsp-i2c1-sleep-state {
++				pins = "gpio6", "gpio7";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c2_default: blsp-i2c2-default-state {
++				pins = "gpio111", "gpio112";
++				function = "blsp_i2c2";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c2_sleep: blsp-i2c2-sleep-state {
++				pins = "gpio111", "gpio112";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c3_default: blsp-i2c3-default-state {
++				pins = "gpio29", "gpio30";
++				function = "blsp_i2c3";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c3_sleep: blsp-i2c3-sleep-state {
++				pins = "gpio29", "gpio30";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c4_default: blsp-i2c4-default-state {
++				pins = "gpio14", "gpio15";
++				function = "blsp_i2c4";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c4_sleep: blsp-i2c4-sleep-state {
++				pins = "gpio14", "gpio15";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c5_default: blsp-i2c5-default-state {
++				pins = "gpio18", "gpio19";
++				function = "blsp_i2c5";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c5_sleep: blsp-i2c5-sleep-state {
++				pins = "gpio18", "gpio19";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c6_default: blsp-i2c6-default-state {
++				pins = "gpio10", "gpio11";
++				function = "blsp_i2c6";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_i2c6_sleep: blsp-i2c6-sleep-state {
++				pins = "gpio10", "gpio11";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_spi1_default: blsp-spi1-default-state {
++				pins = "gpio4", "gpio5", "gpio6", "gpio7";
++				function = "blsp_spi1";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi1_sleep: blsp-spi1-sleep-state {
++				pins = "gpio4", "gpio5", "gpio6", "gpio7";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_spi2_default: blsp-spi2-default-state {
++				pins = "gpio20", "gpio21", "gpio111", "gpio112";
++				function = "blsp_spi2";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi2_sleep: blsp-spi2-sleep-state {
++				pins = "gpio20", "gpio21", "gpio111", "gpio112";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_spi3_default: blsp-spi3-default-state {
++				pins = "gpio0", "gpio1", "gpio2", "gpio3";
++				function = "blsp_spi3";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi3_sleep: blsp-spi3-sleep-state {
++				pins = "gpio0", "gpio1", "gpio2", "gpio3";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_spi4_default: blsp-spi4-default-state {
++				pins = "gpio12", "gpio13", "gpio14", "gpio15";
++				function = "blsp_spi4";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi4_sleep: blsp-spi4-sleep-state {
++				pins = "gpio12", "gpio13", "gpio14", "gpio15";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_spi5_default: blsp-spi5-default-state {
++				pins = "gpio16", "gpio17", "gpio18", "gpio19";
++				function = "blsp_spi5";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi5_sleep: blsp-spi5-sleep-state {
++				pins = "gpio16", "gpio17", "gpio18", "gpio19";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_spi6_default: blsp-spi6-default-state {
++				pins = "gpio8", "gpio9", "gpio10", "gpio11";
++				function = "blsp_spi6";
++
++				drive-strength = <12>;
++				bias-disable;
++			};
++
++			blsp_spi6_sleep: blsp-spi6-sleep-state {
++				pins = "gpio8", "gpio9", "gpio10", "gpio11";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_uart1_default: blsp-uart1-default-state {
++				pins = "gpio4", "gpio5";
++				function = "blsp_uart1";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_uart1_sleep: blsp-uart1-sleep-state {
++				pins = "gpio4", "gpio5";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			blsp_uart2_default: blsp-uart2-default-state {
++				pins = "gpio20", "gpio21";
++				function = "blsp_uart2";
++
++				drive-strength = <2>;
++				bias-disable;
++			};
++
++			blsp_uart2_sleep: blsp-uart2-sleep-state {
++				pins = "gpio20", "gpio21";
++				function = "gpio";
++
++				drive-strength = <2>;
++				bias-pull-down;
++			};
++
++			sdc1_clk_on: sdc1-clk-on-state {
++				pins = "sdc1_clk";
++				bias-disable;
++				drive-strength = <16>;
++			};
++
++			sdc1_clk_off: sdc1-clk-off-state {
++				pins = "sdc1_clk";
++				bias-disable;
++				drive-strength = <2>;
++			};
++
++			sdc1_cmd_on: sdc1-cmd-on-state {
++				pins = "sdc1_cmd";
++				bias-disable;
++				drive-strength = <10>;
++			};
++
++			sdc1_cmd_off: sdc1-cmd-off-state {
++				pins = "sdc1_cmd";
++				bias-disable;
++				drive-strength = <2>;
++			};
++
++			sdc1_data_on: sdc1-data-on-state {
++				pins = "sdc1_data";
++				bias-pull-up;
++				drive-strength = <10>;
++			};
++
++			sdc1_data_off: sdc1-data-off-state {
++				pins = "sdc1_data";
++				bias-pull-up;
++				drive-strength = <2>;
++			};
++
++			sdc2_clk_on: sdc2-clk-on-state {
++				pins = "sdc2_clk";
++				drive-strength = <16>;
++				bias-disable;
++			};
++
++			sdc2_clk_off: sdc2-clk-off-state {
++				pins = "sdc2_clk";
++				bias-disable;
++				drive-strength = <2>;
++			};
++
++			sdc2_cmd_on: sdc2-cmd-on-state {
++				pins = "sdc2_cmd";
++				bias-pull-up;
++				drive-strength = <10>;
++			};
++
++			sdc2_cmd_off: sdc2-cmd-off-state {
++				pins = "sdc2_cmd";
++				bias-pull-up;
++				drive-strength = <2>;
++			};
++
++			sdc2_data_on: sdc2-data-on-state {
++				pins = "sdc2_data";
++				bias-pull-up;
++				drive-strength = <10>;
++			};
++
++			sdc2_data_off: sdc2-data-off-state {
++				pins = "sdc2_data";
++				bias-pull-up;
++				drive-strength = <2>;
++			};
++
++			wcnss_pin_a: wcnss-active-state {
++				pins = "gpio40", "gpio41", "gpio42",
++				       "gpio43", "gpio44";
++				function = "wcss_wlan";
++
++				drive-strength = <6>;
++				bias-pull-up;
++			};
++		};
++
++		gcc: clock-controller@1800000 {
++			compatible = "qcom,gcc-msm8909";
++			reg = <0x01800000 0x80000>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++			#power-domain-cells = <1>;
++			clocks = <&xo_board>, <&sleep_clk>, <0>, <0>;
++			clock-names = "xo", "sleep_clk", "dsi0pll", "dsi0pllbyte";
++		};
++
++		tcsr_mutex: hwlock@1905000 {
++			compatible = "qcom,tcsr-mutex";
++			reg = <0x01905000 0x20000>;
++			#hwlock-cells = <1>;
++		};
++
++		tcsr: syscon@1937000 {
++			compatible = "qcom,tcsr-msm8909", "syscon";
++			reg = <0x01937000 0x30000>;
++		};
++
++		spmi_bus: spmi@200f000 {
++			compatible = "qcom,spmi-pmic-arb";
++			reg = <0x0200f000 0x001000>,
++			      <0x02400000 0x400000>,
++			      <0x02c00000 0x400000>,
++			      <0x03800000 0x200000>,
++			      <0x0200a000 0x002100>;
++			reg-names = "core", "chnls", "obsrvr", "intr", "cnfg";
++			interrupt-names = "periph_irq";
++			interrupts = <GIC_SPI 190 IRQ_TYPE_LEVEL_HIGH>;
++			qcom,ee = <0>;
++			qcom,channel = <0>;
++			#address-cells = <2>;
++			#size-cells = <0>;
++			interrupt-controller;
++			#interrupt-cells = <4>;
++		};
++
++		bam_dmux_dma: dma-controller@4044000 {
++			compatible = "qcom,bam-v1.7.0";
++			reg = <0x04044000 0x19000>;
++			interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>;
++			#dma-cells = <1>;
++			qcom,ee = <0>;
++
++			num-channels = <6>;
++			qcom,num-ees = <1>;
++			qcom,powered-remotely;
++		};
++
++		mpss: remoteproc@4080000 {
++			compatible = "qcom,msm8909-mss-pil";
++			reg = <0x04080000 0x100>,
++			      <0x04020000 0x040>;
++			reg-names = "qdsp6", "rmb";
++
++			interrupts-extended = <&intc GIC_SPI 24 IRQ_TYPE_EDGE_RISING>,
++					      <&hexagon_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
++					      <&hexagon_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
++					      <&hexagon_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
++					      <&hexagon_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
++			interrupt-names = "wdog", "fatal", "ready",
++					  "handover", "stop-ack";
++
++			power-domains = <&rpmpd MSM8909_VDDCX>,
++					<&rpmpd MSM8909_VDDMX_AO>;
++			power-domain-names = "cx", "mx";
++
++			clocks = <&gcc GCC_MSS_CFG_AHB_CLK>,
++				 <&gcc GCC_MSS_Q6_BIMC_AXI_CLK>,
++				 <&gcc GCC_BOOT_ROM_AHB_CLK>,
++				 <&xo_board>;
++			clock-names = "iface", "bus", "mem", "xo";
++
++			qcom,smem-states = <&hexagon_smp2p_out 0>;
++			qcom,smem-state-names = "stop";
++
++			resets = <&gcc GCC_MSS_RESTART>;
++			reset-names = "mss_restart";
++
++			qcom,halt-regs = <&tcsr 0x18000 0x19000 0x1a000>;
++
++			status = "disabled";
++
++			mba {
++				memory-region = <&mba_mem>;
++			};
++
++			mpss {
++				memory-region = <&mpss_mem>;
++			};
++
++			bam_dmux: bam-dmux {
++				compatible = "qcom,bam-dmux";
++
++				interrupt-parent = <&hexagon_smsm>;
++				interrupts = <1 IRQ_TYPE_EDGE_BOTH>, <11 IRQ_TYPE_EDGE_BOTH>;
++				interrupt-names = "pc", "pc-ack";
++
++				qcom,smem-states = <&apps_smsm 1>, <&apps_smsm 11>;
++				qcom,smem-state-names = "pc", "pc-ack";
++
++				dmas = <&bam_dmux_dma 4>, <&bam_dmux_dma 5>;
++				dma-names = "tx", "rx";
++			};
++
++			smd-edge {
++				interrupts = <GIC_SPI 25 IRQ_TYPE_EDGE_RISING>;
++
++				qcom,smd-edge = <0>;
++				qcom,ipc = <&apcs 8 12>;
++				qcom,remote-pid = <1>;
++
++				label = "hexagon";
++			};
++		};
++
++		sdhc_1: sdhci@7824000 {
++			compatible = "qcom,msm8916-sdhci", "qcom,sdhci-msm-v4";
++			reg = <0x07824900 0x11c>, <0x07824000 0x800>;
++			reg-names = "hc_mem", "core_mem";
++
++			interrupts = <GIC_SPI 123 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 138 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "hc_irq", "pwr_irq";
++			clocks = <&gcc GCC_SDCC1_APPS_CLK>,
++				 <&gcc GCC_SDCC1_AHB_CLK>,
++				 <&xo_board>;
++			clock-names = "core", "iface", "xo";
++			resets = <&gcc GCC_SDCC1_BCR>;
++
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&sdc1_clk_on &sdc1_cmd_on &sdc1_data_on>;
++			pinctrl-1 = <&sdc1_clk_off &sdc1_cmd_off &sdc1_data_off>;
++
++			mmc-hs200-1_8v;
++			mmc-ddr-1_8v;
++			bus-width = <8>;
++			non-removable;
++			status = "disabled";
++		};
++
++		sdhc_2: sdhci@7864000 {
++			compatible = "qcom,msm8916-sdhci", "qcom,sdhci-msm-v4";
++			reg = <0x07864900 0x11c>, <0x07864000 0x800>;
++			reg-names = "hc_mem", "core_mem";
++
++			interrupts = <GIC_SPI 125 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 221 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "hc_irq", "pwr_irq";
++			clocks = <&gcc GCC_SDCC2_APPS_CLK>,
++				 <&gcc GCC_SDCC2_AHB_CLK>,
++				 <&xo_board>;
++			clock-names = "core", "iface", "xo";
++			resets = <&gcc GCC_SDCC2_BCR>;
++
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&sdc2_clk_on &sdc2_cmd_on &sdc2_data_on>;
++			pinctrl-1 = <&sdc2_clk_off &sdc2_cmd_off &sdc2_data_off>;
++
++			bus-width = <4>;
++			status = "disabled";
++		};
++
++		blsp_dma: dma-controller@7884000 {
++			compatible = "qcom,bam-v1.7.0";
++			reg = <0x07884000 0x23000>;
++			interrupts = <GIC_SPI 238 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "bam_clk";
++			#dma-cells = <1>;
++			qcom,ee = <0>;
++			qcom,controlled-remotely;
++		};
++
++		blsp_uart1: serial@78af000 {
++			compatible = "qcom,msm-uartdm-v1.4", "qcom,msm-uartdm";
++			reg = <0x078af000 0x200>;
++			interrupts = <GIC_SPI 107 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_UART1_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			//dmas = <&blsp_dma 0>, <&blsp_dma 1>;
++			//dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_uart1_default>;
++			pinctrl-1 = <&blsp_uart1_sleep>;
++			status = "disabled";
++		};
++
++		blsp_uart2: serial@78b0000 {
++			compatible = "qcom,msm-uartdm-v1.4", "qcom,msm-uartdm";
++			reg = <0x078b0000 0x200>;
++			interrupts = <GIC_SPI 108 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_UART2_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			//dmas = <&blsp_dma 2>, <&blsp_dma 3>;
++			//dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_uart2_default>;
++			pinctrl-1 = <&blsp_uart2_sleep>;
++			status = "disabled";
++		};
++
++		blsp_i2c1: i2c@78b5000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078b5000 0x500>;
++			interrupts = <GIC_SPI 95 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP1_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 4>, <&blsp_dma 5>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c1_default>;
++			pinctrl-1 = <&blsp_i2c1_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi1: spi@78b5000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078b5000 0x500>;
++			interrupts = <GIC_SPI 95 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP1_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 4>, <&blsp_dma 5>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi1_default>;
++			pinctrl-1 = <&blsp_spi1_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_i2c2: i2c@78b6000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078b6000 0x500>;
++			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP2_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 6>, <&blsp_dma 7>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c2_default>;
++			pinctrl-1 = <&blsp_i2c2_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi2: spi@78b6000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078b6000 0x500>;
++			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP2_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 6>, <&blsp_dma 7>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi2_default>;
++			pinctrl-1 = <&blsp_spi2_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_i2c3: i2c@78b7000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078b7000 0x500>;
++			interrupts = <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP3_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 8>, <&blsp_dma 9>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c3_default>;
++			pinctrl-1 = <&blsp_i2c3_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi3: spi@78b7000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078b7000 0x500>;
++			interrupts = <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP3_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 8>, <&blsp_dma 9>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi3_default>;
++			pinctrl-1 = <&blsp_spi3_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_i2c4: i2c@78b8000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078b8000 0x500>;
++			interrupts = <GIC_SPI 98 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP4_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 10>, <&blsp_dma 11>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c4_default>;
++			pinctrl-1 = <&blsp_i2c4_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi4: spi@78b8000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078b8000 0x500>;
++			interrupts = <GIC_SPI 98 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP4_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 10>, <&blsp_dma 11>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi4_default>;
++			pinctrl-1 = <&blsp_spi4_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_i2c5: i2c@78b9000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078b9000 0x500>;
++			interrupts = <GIC_SPI 99 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP5_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 12>, <&blsp_dma 13>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c5_default>;
++			pinctrl-1 = <&blsp_i2c5_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi5: spi@78b9000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078b9000 0x500>;
++			interrupts = <GIC_SPI 99 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP5_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 12>, <&blsp_dma 13>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi5_default>;
++			pinctrl-1 = <&blsp_spi5_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_i2c6: i2c@78ba000 {
++			compatible = "qcom,i2c-qup-v2.2.1";
++			reg = <0x078ba000 0x500>;
++			interrupts = <GIC_SPI 100 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP6_I2C_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 14>, <&blsp_dma 15>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_i2c6_default>;
++			pinctrl-1 = <&blsp_i2c6_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		blsp_spi6: spi@78ba000 {
++			compatible = "qcom,spi-qup-v2.2.1";
++			reg = <0x078ba000 0x500>;
++			interrupts = <GIC_SPI 100 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_BLSP1_QUP6_SPI_APPS_CLK>,
++				 <&gcc GCC_BLSP1_AHB_CLK>;
++			clock-names = "core", "iface";
++			dmas = <&blsp_dma 14>, <&blsp_dma 15>;
++			dma-names = "tx", "rx";
++			pinctrl-names = "default", "sleep";
++			pinctrl-0 = <&blsp_spi6_default>;
++			pinctrl-1 = <&blsp_spi6_sleep>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
++		usb: usb@78d9000 {
++			compatible = "qcom,ci-hdrc";
++			reg = <0x078d9000 0x200>, <0x078d9200 0x200>;
++			interrupts = <GIC_SPI 134 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 140 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&gcc GCC_USB_HS_AHB_CLK>,
++				 <&gcc GCC_USB_HS_SYSTEM_CLK>;
++			clock-names = "iface", "core";
++			assigned-clocks = <&gcc GCC_USB_HS_SYSTEM_CLK>;
++			assigned-clock-rates = <80000000>;
++			resets = <&gcc GCC_USB_HS_BCR>;
++			reset-names = "core";
++			phy_type = "ulpi";
++			dr_mode = "otg";
++			hnp-disable;
++			srp-disable;
++			adp-disable;
++			ahb-burst-config = <0>;
++			phy-names = "usb-phy";
++			phys = <&usb_hs_phy>;
++			status = "disabled";
++			#reset-cells = <1>;
++
++			ulpi {
++				usb_hs_phy: phy {
++					compatible = "qcom,usb-hs-phy-msm8909",
++						     "qcom,usb-hs-phy";
++					#phy-cells = <0>;
++					clocks = <&xo_board>, <&gcc GCC_USB2A_PHY_SLEEP_CLK>;
++					clock-names = "ref", "sleep";
++					resets = <&gcc GCC_QUSB2_PHY_BCR>,
++						 <&gcc GCC_USB2_HS_PHY_ONLY_BCR>;
++					reset-names = "phy", "por";
++					qcom,init-seq = /bits/ 8 <0x0 0x73>;
++				};
++			};
++		};
++
++		wcnss: remoteproc@a21b000 {
++			compatible = "qcom,pronto-v3-pil", "qcom,pronto";
++			reg = <0x0a204000 0x2000>, <0x0a202000 0x1000>, <0x0a21b000 0x3000>;
++			reg-names = "ccu", "dxe", "pmu";
++
++			memory-region = <&wcnss_mem>;
++
++			interrupts-extended = <&intc GIC_SPI 149 IRQ_TYPE_EDGE_RISING>,
++					      <&wcnss_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
++					      <&wcnss_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
++					      <&wcnss_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
++					      <&wcnss_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
++			interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
++
++			power-domains = <&rpmpd MSM8909_VDDCX>,
++					<&rpmpd MSM8909_VDDMX>;
++			power-domain-names = "cx", "mx";
++
++			qcom,smem-states = <&wcnss_smp2p_out 0>;
++			qcom,smem-state-names = "stop";
++
++			pinctrl-names = "default";
++			pinctrl-0 = <&wcnss_pin_a>;
++
++			status = "disabled";
++
++			wcnss_iris: iris {
++				/* Separate chip, compatible is board-specific */
++				clocks = <&rpmcc RPM_SMD_RF_CLK2>;
++				clock-names = "xo";
++			};
++
++			smd-edge {
++				interrupts = <GIC_SPI 142 IRQ_TYPE_EDGE_RISING>;
++
++				qcom,ipc = <&apcs 8 17>;
++				qcom,smd-edge = <6>;
++				qcom,remote-pid = <4>;
++
++				label = "pronto";
++
++				wcnss_ctrl: wcnss {
++					compatible = "qcom,wcnss";
++					qcom,smd-channels = "WCNSS_CTRL";
++
++					qcom,mmio = <&wcnss>;
++
++					wcnss_bt: bluetooth {
++						compatible = "qcom,wcnss-bt";
++					};
++
++					wcnss_wifi: wifi {
++						compatible = "qcom,wcnss-wlan";
++
++						interrupts = <GIC_SPI 145 IRQ_TYPE_LEVEL_HIGH>,
++							     <GIC_SPI 146 IRQ_TYPE_LEVEL_HIGH>;
++						interrupt-names = "tx", "rx";
++
++						qcom,smem-states = <&apps_smsm 10>, <&apps_smsm 9>;
++						qcom,smem-state-names = "tx-enable", "tx-rings-empty";
++					};
++				};
++			};
++		};
++
++		intc: interrupt-controller@b000000 {
++			compatible = "qcom,msm-qgic2";
++			reg = <0x0b000000 0x1000>,
++			      <0x0b002000 0x1000>;
++			interrupt-controller;
++			#interrupt-cells = <3>;
++		};
++
++		apcs: mailbox@b011000 {
++			compatible = "qcom,msm8916-apcs-kpss-global", "syscon";
++			reg = <0x0b011000 0x1000>;
++			#mbox-cells = <1>;
++			clocks = <&a7pll>, <&gcc GPLL0>;
++			clock-names = "pll", "aux";
++			#clock-cells = <0>;
++		};
++
++		a7pll: clock@b016000 {
++			compatible = "qcom,msm8916-a53pll";
++			reg = <0x0b016000 0x40>;
++			#clock-cells = <0>;
++			clocks = <&xo_board>;
++			clock-names = "xo";
++			operating-points-v2 = <&a7pll_opp_table>;
++
++			a7pll_opp_table: opp-table {
++				compatible = "operating-points-v2";
++
++				opp-998400000 {
++					opp-hz = /bits/ 64 <998400000>;
++				};
++				opp-1094400000 {
++					opp-hz = /bits/ 64 <1094400000>;
++				};
++				opp-1190400000 {
++					opp-hz = /bits/ 64 <1190400000>;
++				};
++				opp-1248000000 {
++					opp-hz = /bits/ 64 <1248000000>;
++				};
++				opp-1267200000 {
++					opp-hz = /bits/ 64 <1267200000>;
++				};
++			};
++		};
++
++		timer@b020000 {
++			compatible = "arm,armv7-timer-mem";
++			reg = <0x0b020000 0x1000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++			ranges;
++
++			frame@b021000 {
++				reg = <0x0b021000 0x1000>, <0x0b022000 0x1000>;
++				interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>,
++					     <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <0>;
++			};
++
++			frame@b023000 {
++				reg = <0x0b023000 0x1000>;
++				interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <1>;
++				status = "disabled";
++			};
++
++			frame@b024000 {
++				reg = <0x0b024000 0x1000>;
++				interrupts = <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <2>;
++				status = "disabled";
++			};
++
++			frame@b025000 {
++				reg = <0x0b025000 0x1000>;
++				interrupts = <GIC_SPI 11 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <3>;
++				status = "disabled";
++			};
++
++			frame@b026000 {
++				reg = <0x0b026000 0x1000>;
++				interrupts = <GIC_SPI 12 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <4>;
++				status = "disabled";
++			};
++
++			frame@b027000 {
++				reg = <0x0b027000 0x1000>;
++				interrupts = <GIC_SPI 13 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <5>;
++				status = "disabled";
++			};
++
++			frame@b028000 {
++				reg = <0x0b028000 0x1000>;
++				interrupts = <GIC_SPI 14 IRQ_TYPE_LEVEL_HIGH>;
++				frame-number = <6>;
++				status = "disabled";
++			};
++		};
++
++		cpu0_acc: power-manager@b088000 {
++			compatible = "qcom,msm8909-acc";
++			reg = <0x0b088000 0x1000>;
++		};
++		cpu0_saw: power-manager@b089000 {
++			compatible = "qcom,msm8909-saw2-v3.0-cpu", "qcom,saw2";
++			reg = <0x0b089000 0x1000>;
++		};
++		cpu1_acc: power-manager@b098000 {
++			compatible = "qcom,msm8909-acc";
++			reg = <0x0b098000 0x1000>;
++		};
++		cpu1_saw: power-manager@b099000 {
++			compatible = "qcom,msm8909-saw2-v3.0-cpu", "qcom,saw2";
++			reg = <0x0b099000 0x1000>;
++		};
++		cpu2_acc: power-manager@b0a8000 {
++			compatible = "qcom,msm8909-acc";
++			reg = <0x0b0a8000 0x1000>;
++		};
++		cpu2_saw: power-manager@b0a9000 {
++			compatible = "qcom,msm8909-saw2-v3.0-cpu", "qcom,saw2";
++			reg = <0x0b0a9000 0x1000>;
++		};
++		cpu3_acc: power-manager@b0b8000 {
++			compatible = "qcom,msm8909-acc";
++			reg = <0x0b0b8000 0x1000>;
++		};
++		cpu3_saw: power-manager@b0b9000 {
++			compatible = "qcom,msm8909-saw2-v3.0-cpu", "qcom,saw2";
++			reg = <0x0b0b9000 0x1000>;
++		};
++	};
++
++	thermal-zones {
++		cpu0-2-thermal {
++			polling-delay-passive = <250>;
++			polling-delay = <0>;
++
++			thermal-sensors = <&tsens 3>;
++
++			trips {
++				cpu0_2_alert0: trip-point0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++				cpu0_2_crit: cpu_crit {
++					temperature = <100000>;
++					hysteresis = <2000>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu0_2_alert0>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		cpu1-3-thermal {
++			polling-delay-passive = <250>;
++			polling-delay = <0>;
++
++			thermal-sensors = <&tsens 4>;
++
++			trips {
++				cpu1_3_alert0: trip-point0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++				cpu1_3_crit: cpu_crit {
++					temperature = <100000>;
++					hysteresis = <2000>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu1_3_alert0>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		gpu-thermal {
++			polling-delay-passive = <250>;
++			polling-delay = <0>;
++
++			thermal-sensors = <&tsens 2>;
++
++			trips {
++				gpu_alert0: trip-point0 {
++					temperature = <90000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++			};
++		};
++
++		camera-thermal {
++			polling-delay-passive = <250>;
++			polling-delay = <0>;
++
++			thermal-sensors = <&tsens 1>;
++
++			trips {
++				cam_alert0: trip-point0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++			};
++		};
++
++		modem-thermal {
++			polling-delay-passive = <250>;
++			polling-delay = <0>;
++
++			thermal-sensors = <&tsens 0>;
++
++			trips {
++				modem_alert0: trip-point0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++			};
++		};
++
++	};
++
++	timer {
++		compatible = "arm,armv7-timer";
++		interrupts = <GIC_PPI 2 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 3 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 4 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 1 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>;
++	};
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-fortunaltezt.dts b/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-fortunaltezt.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1fd9588d476cb97c78dfe0aee33db840c293655
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-fortunaltezt.dts
+@@ -0,0 +1,8 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "arm64/qcom/msm8916-samsung-fortunaltezt.dts"
++#include "qcom-msm8916-smp.dtsi"
++
++&tsens {
++	/* FIXME: The device crashes when accessing the SROT region for some reason */
++	qcom,srot-locked;
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-heatqlte.dts b/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-heatqlte.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c900d0af919e966ac1b4736b7fdccef2b685d8a7
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-msm8916-samsung-heatqlte.dts
+@@ -0,0 +1,8 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "arm64/qcom/msm8916-samsung-heatqlte.dts"
++#include "qcom-msm8916-smp.dtsi"
++
++&tsens {
++	/* FIXME: The device crashes when accessing the SROT region for some reason */
++	qcom,srot-locked;
++};
+diff --git a/arch/arm/boot/dts/qcom/qcom-pm8909.dtsi b/arch/arm/boot/dts/qcom/qcom-pm8909.dtsi
+new file mode 100644
+index 0000000000000000000000000000000000000000..b632a1883d7732647124f1678a2590e84c304711
+--- /dev/null
++++ b/arch/arm/boot/dts/qcom/qcom-pm8909.dtsi
+@@ -0,0 +1,146 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include <dt-bindings/input/linux-event-codes.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/spmi/spmi.h>
++
++&spmi_bus {
++	pm8909_0: pmic@0 {
++		compatible = "qcom,pm8909", "qcom,spmi-pmic";
++		reg = <0x0 SPMI_USID>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		pon@800 {
++			compatible = "qcom,pm8916-pon";
++			reg = <0x800>;
++			mode-bootloader = <0x2>;
++			mode-recovery = <0x1>;
++
++			pwrkey {
++				compatible = "qcom,pm8941-pwrkey";
++				interrupts = <0x0 0x8 0 IRQ_TYPE_EDGE_BOTH>;
++				debounce = <15625>;
++				bias-pull-up;
++				linux,code = <KEY_POWER>;
++			};
++
++			pm8909_resin: resin {
++				compatible = "qcom,pm8941-resin";
++				interrupts = <0x0 0x8 1 IRQ_TYPE_EDGE_BOTH>;
++				debounce = <15625>;
++				bias-pull-up;
++				status = "disabled";
++			};
++
++			watchdog {
++				compatible = "qcom,pm8916-wdt";
++				interrupts = <0x0 0x8 6 IRQ_TYPE_EDGE_RISING>;
++				timeout-sec = <60>;
++			};
++		};
++
++		pm8909_charger: charger@1000 {
++			compatible = "qcom,pm8916-lbc";
++			reg = <0x1000>, <0x1200>, <0x1300>, <0x1600>;
++			reg-names = "chgr", "bat_if", "usb", "misc";
++
++			interrupts = <0x0 0x10 0 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x10 5 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x10 6 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x10 7 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x12 0 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x12 1 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x13 0 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x13 1 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x13 2 IRQ_TYPE_EDGE_BOTH>,
++				     <0x0 0x13 4 IRQ_TYPE_EDGE_BOTH>;
++			interrupt-names = "vbat_det",
++					  "fast_chg",
++					  "chg_fail",
++					  "chg_done",
++					  "bat_pres",
++					  "temp_ok",
++					  "coarse_det",
++					  "usb_vbus",
++					  "chg_gone",
++					  "overtemp";
++
++			status = "disabled";
++		};
++
++		pm8909_usbin: extcon@1300 {
++			compatible = "qcom,pm8941-misc";
++			reg = <0x1300>;
++			interrupts = <0x0 0x13 1 IRQ_TYPE_EDGE_BOTH>;
++			interrupt-names = "usb_vbus";
++			status = "disabled";
++		};
++
++		pm8909_bms: vm-bms@4000 {
++			compatible = "qcom,pm8916-bms-vm";
++			reg = <0x4000>;
++
++			interrupts = <0x0 0x40 0 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x40 1 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x40 2 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x40 3 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x40 4 IRQ_TYPE_EDGE_RISING>,
++				     <0x0 0x40 5 IRQ_TYPE_EDGE_RISING>;
++			interrupt-names = "cv_leave",
++					  "cv_enter",
++					  "ocv_good",
++					  "ocv_thr",
++					  "fifo",
++					  "state_chg";
++
++			status = "disabled";
++		};
++
++		rtc@6000 {
++			compatible = "qcom,pm8941-rtc";
++			reg = <0x6000>;
++			interrupts = <0x0 0x61 0x1 IRQ_TYPE_EDGE_RISING>;
++		};
++
++		pm8909_mpps: mpps@a000 {
++			compatible = "qcom,pm8916-mpp", "qcom,spmi-mpp";
++			reg = <0xa000>;
++			gpio-controller;
++			#gpio-cells = <2>;
++			gpio-ranges = <&pm8909_mpps 0 0 4>;
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++
++		pm8909_gpios: gpios@c000 {
++			compatible = "qcom,pm8916-gpio", "qcom,spmi-gpio";
++			reg = <0xc000>;
++			gpio-controller;
++			gpio-ranges = <&pm8909_gpios 0 0 4>;
++			#gpio-cells = <2>;
++			interrupt-controller;
++			#interrupt-cells = <2>;
++		};
++	};
++
++	pm8909_1: pmic@1 {
++		compatible = "qcom,pm8909", "qcom,spmi-pmic";
++		reg = <0x1 SPMI_USID>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		pm8909_pwm: pwm {
++			compatible = "qcom,pm8916-pwm";
++
++			#pwm-cells = <2>;
++
++			status = "disabled";
++		};
++
++		pm8909_vib: vibrator@c000 {
++			compatible = "qcom,pm8916-vib";
++			reg = <0xc000>;
++			status = "disabled";
++		};
++	};
++};
+diff --git a/arch/arm/configs/.gitignore b/arch/arm/configs/.gitignore
+new file mode 100644
+index 0000000000000000000000000000000000000000..1cd39ba800c94695619c2c03df00b28fa915f1b8
+--- /dev/null
++++ b/arch/arm/configs/.gitignore
+@@ -0,0 +1,2 @@
++# This is dynamically built from the arm64 one (see msm8916_defconfig.part)
++msm8916_defconfig
+diff --git a/arch/arm/configs/msm8916_defconfig.part b/arch/arm/configs/msm8916_defconfig.part
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5e5fdd3545dc75e83089c570b55b36f43102b82
+--- /dev/null
++++ b/arch/arm/configs/msm8916_defconfig.part
+@@ -0,0 +1,65 @@
++# Build the full configuration by running
++# cat arch/arm64/configs/msm8916_defconfig arch/arm/configs/msm8916_defconfig.part > arch/arm/configs/msm8916_defconfig
++
++CONFIG_PERF_EVENTS=y
++# CONFIG_CACHE_L2X0 is not set
++# CONFIG_ARM_ERRATA_643719 is not set
++CONFIG_SMP=y
++CONFIG_ARM_PSCI=y
++CONFIG_HZ_300=y
++CONFIG_HIGHMEM=y
++# CONFIG_ATAGS is not set
++CONFIG_VFP=y
++CONFIG_NEON=y
++CONFIG_KERNEL_MODE_NEON=y
++CONFIG_ARM_CRYPTO=y
++CONFIG_CRYPTO_SHA1_ARM_NEON=y
++CONFIG_CRYPTO_SHA1_ARM_CE=y
++CONFIG_CRYPTO_SHA2_ARM_CE=y
++CONFIG_CRYPTO_SHA512_ARM=y
++CONFIG_CRYPTO_BLAKE2S_ARM=y
++CONFIG_CRYPTO_BLAKE2B_NEON=m
++CONFIG_CRYPTO_AES_ARM=y
++CONFIG_CRYPTO_AES_ARM_BS=y
++CONFIG_CRYPTO_AES_ARM_CE=y
++CONFIG_CRYPTO_GHASH_ARM_CE=y
++CONFIG_CRYPTO_CRC32_ARM_CE=y
++CONFIG_CRYPTO_POLY1305_ARM=m
++CONFIG_CRYPTO_CURVE25519_NEON=m
++CONFIG_POWER_RESET=y
++CONFIG_POWER_SUPPLY=y
++CONFIG_STRICT_DEVMEM=y
++
++# CONFIG_PINCTRL_APQ8064 is not set
++# CONFIG_PINCTRL_APQ8084 is not set
++# CONFIG_PINCTRL_IPQ4019 is not set
++# CONFIG_PINCTRL_IPQ8064 is not set
++# CONFIG_PINCTRL_MSM8226 is not set
++# CONFIG_PINCTRL_MSM8660 is not set
++# CONFIG_PINCTRL_MSM8960 is not set
++# CONFIG_PINCTRL_MDM9607 is not set
++# CONFIG_PINCTRL_MDM9615 is not set
++# CONFIG_PINCTRL_MSM8X74 is not set
++# CONFIG_PINCTRL_SDX55 is not set
++# CONFIG_PINCTRL_SDX65 is not set
++
++# CONFIG_QCOM_A7PLL is not set
++# CONFIG_QCOM_CLK_APCS_SDX55 is not set
++# CONFIG_APQ_GCC_8084 is not set
++# CONFIG_APQ_MMCC_8084 is not set
++# CONFIG_IPQ_GCC_4019 is not set
++# CONFIG_IPQ_GCC_806X is not set
++# CONFIG_IPQ_LCC_806X is not set
++# CONFIG_MSM_GCC_8660 is not set
++# CONFIG_MSM_GCC_8960 is not set
++# CONFIG_MSM_LCC_8960 is not set
++# CONFIG_MSM_MMCC_8960 is not set
++# CONFIG_MSM_GCC_8974 is not set
++# CONFIG_MSM_MMCC_8974 is not set
++# CONFIG_SDX_GCC_55 is not set
++
++# CONFIG_QCOM_GSBI is not set
++
++# msm8909 (pinctrl is enabled by default)
++#CONFIG_PINCTRL_MSM8909=y
++CONFIG_MSM_GCC_8909=y
+diff --git a/arch/arm/configs/pmos.config b/arch/arm/configs/pmos.config
+new file mode 100644
+index 0000000000000000000000000000000000000000..67a0942e7516c98f6b18fb002d6409e7b94b551a
+--- /dev/null
++++ b/arch/arm/configs/pmos.config
+@@ -0,0 +1,497 @@
++# default
++# CONFIG_ANDROID_PARANOID_NETWORK is not set
++CONFIG_BINFMT_ELF=y
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_CGROUPS=y
++CONFIG_CRYPTO_AES=y
++CONFIG_CRYPTO_CBC=y
++CONFIG_CRYPTO_XTS=y
++CONFIG_DEVTMPFS=y
++CONFIG_DM_CRYPT=y
++CONFIG_FB=y
++CONFIG_INPUT_EVDEV=m
++# CONFIG_KINETO_GAN is not set
++# CONFIG_PFT is not set
++# CONFIG_SEC_RESTRICT_ROOTING is not set
++CONFIG_SYN_COOKIES=y
++CONFIG_SYSVIPC=y
++CONFIG_TMPFS_POSIX_ACL=y
++# CONFIG_USE_VFB is not set
++CONFIG_VT=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_BINFMT_SCRIPT=y
++CONFIG_UEVENT_HELPER=y
++CONFIG_USER_NS=y
++CONFIG_NULL_TTY=m
++CONFIG_MODULE_COMPRESS=y
++CONFIG_MODULE_COMPRESS_ZSTD=y
++CONFIG_MODULE_DECOMPRESS=y
++CONFIG_FW_LOADER_COMPRESS=y
++CONFIG_FW_LOADER_COMPRESS_ZSTD=y
++CONFIG_PSI=y
++# CONFIG_PSI_DEFAULT_DISABLED is not set
++CONFIG_UDMABUF=y
++CONFIG_BPF=y
++CONFIG_BPF_JIT=y
++CONFIG_BPF_LSM=y
++CONFIG_IPC_NS=y
++CONFIG_KPROBES=y
++CONFIG_KPROBE_EVENTS=y
++CONFIG_NET_NS=y
++CONFIG_PID_NS=y
++CONFIG_SECURITY=y
++CONFIG_SECURITYFS=y
++CONFIG_USER_NS=y
++CONFIG_UTS_NS=y
++
++# netmount
++CONFIG_CACHEFILES=m
++CONFIG_CRYPTO_CAMELLIA=m
++CONFIG_CRYPTO_CMAC=m
++CONFIG_CRYPTO_CTS=y
++CONFIG_CRYPTO_HMAC=y
++CONFIG_CRYPTO_SHA256=y
++CONFIG_CRYPTO_SHA512=y
++CONFIG_FSCACHE=y
++CONFIG_NFSD=m
++CONFIG_NFSD_BLOCKLAYOUT=y
++CONFIG_NFSD_PNFS=y
++CONFIG_NFSD_SCSILAYOUT=y
++CONFIG_NFSD_V3_ACL=y
++CONFIG_NFSD_V4=y
++CONFIG_NFSD_V4_2_INTER_SSC=y
++CONFIG_NFS_FS=m
++CONFIG_NFS_FSCACHE=y
++CONFIG_NFS_V3=m
++CONFIG_NFS_V4=m
++CONFIG_NFS_V4_2=y
++CONFIG_RPCSEC_GSS_KRB5=m
++CONFIG_RPCSEC_GSS_KRB5_ENCTYPES_AES_SHA1=y
++CONFIG_RPCSEC_GSS_KRB5_ENCTYPES_AES_SHA2=y
++CONFIG_RPCSEC_GSS_KRB5_ENCTYPES_CAMELLIA=y
++
++# accessibility
++CONFIG_A11Y_BRAILLE_CONSOLE=y
++CONFIG_ACCESSIBILITY=y
++CONFIG_SPEAKUP=m
++CONFIG_SPEAKUP_SYNTH_ACNTSA=m
++CONFIG_SPEAKUP_SYNTH_APOLLO=m
++CONFIG_SPEAKUP_SYNTH_AUDPTR=m
++CONFIG_SPEAKUP_SYNTH_BNS=m
++CONFIG_SPEAKUP_SYNTH_DECEXT=m
++CONFIG_SPEAKUP_SYNTH_DECTLK=m
++CONFIG_SPEAKUP_SYNTH_LTLK=m
++CONFIG_SPEAKUP_SYNTH_SOFT=m
++CONFIG_SPEAKUP_SYNTH_SPKOUT=m
++CONFIG_SPEAKUP_SYNTH_TXPRT=m
++
++# waydroid
++# CONFIG_ANDROID_BINDERFS is not set
++CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"
++CONFIG_ANDROID_BINDER_IPC=y
++# CONFIG_ANDROID_BINDER_IPC_SELFTEST is not set
++CONFIG_BLK_DEV_LOOP=y
++CONFIG_BPF_SYSCALL=y
++CONFIG_BRIDGE=m
++CONFIG_BRIDGE_VLAN_FILTERING=y
++CONFIG_CGROUP_BPF=y
++CONFIG_CROSS_MEMORY_ATTACH=y
++CONFIG_FUSE_FS=m
++CONFIG_IP_NF_MANGLE=m
++CONFIG_NETFILTER_XTABLES=m
++CONFIG_NETFILTER_XT_MATCH_COMMENT=m
++CONFIG_SQUASHFS=m
++CONFIG_SQUASHFS_XATTR=y
++CONFIG_SQUASHFS_XZ=y
++CONFIG_TMPFS_XATTR=y
++CONFIG_TUN=m
++CONFIG_VETH=m
++CONFIG_VLAN_8021Q=m
++CONFIG_IP_NF_IPTABLES_LEGACY=m
++CONFIG_NETFILTER_XTABLES_LEGACY=y
++
++# iwd
++CONFIG_ASYMMETRIC_KEY_TYPE=y
++CONFIG_ASYMMETRIC_PUBLIC_KEY_SUBTYPE=y
++CONFIG_CRYPTO_CMAC=m
++CONFIG_CRYPTO_DES=m
++CONFIG_CRYPTO_ECB=y
++CONFIG_CRYPTO_HMAC=y
++CONFIG_CRYPTO_MD4=m
++CONFIG_CRYPTO_MD5=y
++CONFIG_CRYPTO_SHA1=y
++CONFIG_CRYPTO_SHA256=y
++CONFIG_CRYPTO_SHA512=y
++CONFIG_CRYPTO_USER_API_HASH=m
++CONFIG_CRYPTO_USER_API_SKCIPHER=m
++CONFIG_KEYS=y
++CONFIG_KEY_DH_OPERATIONS=y
++CONFIG_PKCS7_MESSAGE_PARSER=y
++CONFIG_PKCS8_PRIVATE_KEY_PARSER=m
++CONFIG_RFKILL=m
++CONFIG_X509_CERTIFICATE_PARSER=y
++
++# nftables
++CONFIG_IP6_NF_FILTER=m
++CONFIG_IP6_NF_IPTABLES=m
++CONFIG_IP6_NF_NAT=m
++CONFIG_IP6_NF_TARGET_REJECT=m
++CONFIG_IP_NF_FILTER=m
++CONFIG_IP_NF_IPTABLES=m
++CONFIG_IP_NF_NAT=m
++CONFIG_IP_NF_TARGET_REJECT=m
++CONFIG_NETFILTER=y
++CONFIG_NFT_CT=m
++CONFIG_NFT_LIMIT=m
++CONFIG_NFT_LOG=m
++CONFIG_NFT_MASQ=m
++CONFIG_NFT_NAT=m
++CONFIG_NFT_REJECT=m
++CONFIG_NF_CONNTRACK=m
++CONFIG_NF_REJECT_IPV4=m
++CONFIG_NF_REJECT_IPV6=m
++CONFIG_NF_TABLES=m
++CONFIG_NF_TABLES_INET=y
++CONFIG_NF_TABLES_IPV4=y
++CONFIG_NF_TABLES_IPV6=y
++CONFIG_IP6_NF_IPTABLES_LEGACY=m
++CONFIG_IP_NF_IPTABLES_LEGACY=m
++CONFIG_NETFILTER_XTABLES_LEGACY=y
++
++# containers
++CONFIG_BLK_CGROUP=y
++CONFIG_BLK_DEV_DM=y
++CONFIG_BLK_DEV_THROTTLING=y
++CONFIG_BRIDGE=m
++CONFIG_BRIDGE_NETFILTER=m
++CONFIG_BRIDGE_VLAN_FILTERING=y
++CONFIG_CFS_BANDWIDTH=y
++CONFIG_CGROUP_BPF=y
++CONFIG_CGROUP_CPUACCT=y
++CONFIG_CGROUP_DEVICE=y
++CONFIG_CGROUP_FREEZER=y
++CONFIG_CGROUP_NET_PRIO=y
++CONFIG_CGROUP_PERF=y
++CONFIG_CGROUP_PIDS=y
++CONFIG_CGROUP_SCHED=y
++CONFIG_CHECKPOINT_RESTORE=y
++CONFIG_CPUSETS=y
++CONFIG_DM_THIN_PROVISIONING=m
++CONFIG_DUMMY=m
++CONFIG_EXT4_FS_POSIX_ACL=y
++CONFIG_EXT4_FS_SECURITY=y
++CONFIG_FAIR_GROUP_SCHED=y
++CONFIG_IP6_NF_MANGLE=m
++CONFIG_IP6_NF_NAT=m
++CONFIG_IP6_NF_RAW=m
++CONFIG_IP6_NF_TARGET_MASQUERADE=m
++CONFIG_IPC_NS=y
++CONFIG_IPVLAN=m
++CONFIG_IP_NF_FILTER=m
++CONFIG_IP_NF_MANGLE=m
++CONFIG_IP_NF_NAT=m
++CONFIG_IP_NF_RAW=m
++CONFIG_IP_NF_TARGET_MASQUERADE=m
++CONFIG_IP_NF_TARGET_REDIRECT=m
++CONFIG_IP_VS=m
++CONFIG_IP_VS_NFCT=y
++CONFIG_IP_VS_PROTO_TCP=y
++CONFIG_IP_VS_PROTO_UDP=y
++CONFIG_IP_VS_RR=m
++CONFIG_KEYS=y
++CONFIG_MACVLAN=m
++CONFIG_MD=y
++CONFIG_MEMCG=y
++CONFIG_NAMESPACES=y
++CONFIG_NETFILTER_XT_MARK=m
++CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=m
++CONFIG_NETFILTER_XT_MATCH_CONNTRACK=m
++CONFIG_NETFILTER_XT_MATCH_IPVS=m
++CONFIG_NETFILTER_XT_TARGET_CHECKSUM=m
++CONFIG_NET_CLS_CGROUP=m
++CONFIG_NET_NS=y
++CONFIG_NET_SCHED=y
++CONFIG_NFT_COMPAT=m
++CONFIG_NFT_CT=m
++CONFIG_NFT_FIB=m
++CONFIG_NFT_FIB_IPV4=m
++CONFIG_NFT_FIB_IPV6=m
++CONFIG_NFT_MASQ=m
++CONFIG_NFT_NAT=m
++CONFIG_NF_NAT=m
++CONFIG_NF_TABLES=m
++CONFIG_OVERLAY_FS=m
++CONFIG_PID_NS=y
++CONFIG_POSIX_MQUEUE=y
++CONFIG_SECCOMP=y
++CONFIG_SWAP=y
++CONFIG_UTS_NS=y
++CONFIG_VETH=m
++CONFIG_VXLAN=m
++CONFIG_IP6_NF_FILTER=m
++
++# zram
++CONFIG_SWAP=y
++CONFIG_ZRAM=y
++CONFIG_ZSMALLOC=y
++CONFIG_ZRAM_BACKEND_842=y
++CONFIG_ZRAM_BACKEND_DEFLATE=y
++CONFIG_ZRAM_BACKEND_LZ4=y
++CONFIG_ZRAM_BACKEND_LZ4HC=y
++CONFIG_ZRAM_BACKEND_LZO=y
++CONFIG_ZRAM_BACKEND_ZSTD=y
++
++# netboot
++CONFIG_BLK_DEV_NBD=m
++CONFIG_BLK_DEV_UBLK=m
++
++# wireguard
++CONFIG_IPV6_MULTIPLE_TABLES=y
++CONFIG_IP_ADVANCED_ROUTER=y
++CONFIG_IP_MULTIPLE_TABLES=y
++CONFIG_NFT_CT=m
++CONFIG_NFT_FIB=m
++CONFIG_NFT_FIB_IPV4=m
++CONFIG_NFT_FIB_IPV6=m
++CONFIG_NF_CONNTRACK_MARK=y
++CONFIG_NF_TABLES=m
++CONFIG_NF_TABLES_IPV4=y
++CONFIG_NF_TABLES_IPV6=y
++CONFIG_WIREGUARD=m
++
++# filesystems
++CONFIG_BTRFS_FS=y
++CONFIG_BTRFS_FS_POSIX_ACL=y
++CONFIG_EROFS_FS=m
++CONFIG_EROFS_FS_ZIP=y
++CONFIG_EROFS_FS_ZIP_LZMA=y
++CONFIG_EXFAT_FS=m
++CONFIG_EXT4_FS=y
++CONFIG_F2FS_FS=y
++CONFIG_UDF_FS=m
++CONFIG_XFS_FS=m
++CONFIG_EROFS_FS_ZIP_DEFLATE=y
++CONFIG_EROFS_FS_ZIP_ZSTD=y
++
++# usb_gadgets
++CONFIG_USB_CONFIGFS=m
++CONFIG_USB_CONFIGFS_ACM=y
++CONFIG_USB_CONFIGFS_F_FS=y
++CONFIG_USB_CONFIGFS_MASS_STORAGE=y
++CONFIG_USB_CONFIGFS_NCM=y
++CONFIG_USB_CONFIGFS_RNDIS=y
++# CONFIG_USB_ETH is not set
++# CONFIG_USB_FUNCTIONFS is not set
++CONFIG_USB_F_FS=m
++CONFIG_USB_GADGET=y
++# CONFIG_USB_G_SERIAL is not set
++# CONFIG_USB_MASS_STORAGE is not set
++
++# community_various
++CONFIG_BINFMT_MISC=m
++CONFIG_CIFS=m
++CONFIG_CPU_FREQ=y
++CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
++CONFIG_DM_INTEGRITY=m
++CONFIG_LEDS_TRIGGER_PATTERN=m
++CONFIG_LEDS_TRIGGER_TIMER=m
++CONFIG_NETFILTER_ADVANCED=y
++CONFIG_NETFILTER_XT_MATCH_MARK=m
++CONFIG_NETFILTER_XT_MATCH_MULTIPORT=m
++CONFIG_NETFILTER_XT_MATCH_STATISTIC=m
++CONFIG_NETFILTER_XT_MATCH_TCPMSS=m
++CONFIG_NETFILTER_XT_TARGET_TCPMSS=m
++CONFIG_NETWORK_FILESYSTEMS=y
++# CONFIG_RT_GROUP_SCHED is not set
++CONFIG_UCLAMP_TASK=y
++CONFIG_UCLAMP_TASK_GROUP=y
++
++# uefi
++CONFIG_DMI=y
++CONFIG_EFI=y
++CONFIG_EFI_ESRT=y
++CONFIG_EFI_RUNTIME_WRAPPERS=y
++CONFIG_EFI_STUB=y
++CONFIG_EFI_VARS_PSTORE=y
++CONFIG_NLS_ASCII=y
++CONFIG_PSTORE=y
++CONFIG_VFAT_FS=y
++CONFIG_EFI_GENERIC_STUB=y
++CONFIG_EFI_PARAMS_FROM_FDT=y
++
++# input
++CONFIG_BT=m
++CONFIG_BT_HIDP=m
++CONFIG_GPIOLIB=y
++CONFIG_HIDRAW=y
++CONFIG_HID_A4TECH=m
++CONFIG_HID_ACCUTOUCH=m
++CONFIG_HID_ACRUX=m
++CONFIG_HID_ACRUX_FF=y
++CONFIG_HID_ALPS=m
++CONFIG_HID_APPLE=m
++CONFIG_HID_APPLEIR=m
++CONFIG_HID_AUREAL=m
++CONFIG_HID_BATTERY_STRENGTH=y
++CONFIG_HID_BELKIN=m
++CONFIG_HID_BETOP_FF=m
++CONFIG_HID_BIGBEN_FF=m
++CONFIG_HID_CHERRY=m
++CONFIG_HID_CHICONY=m
++CONFIG_HID_CMEDIA=m
++CONFIG_HID_CORSAIR=m
++CONFIG_HID_COUGAR=m
++CONFIG_HID_CP2112=m
++CONFIG_HID_CREATIVE_SB0540=m
++CONFIG_HID_CYPRESS=m
++CONFIG_HID_DRAGONRISE=m
++CONFIG_HID_ELAN=m
++CONFIG_HID_ELECOM=m
++CONFIG_HID_ELO=m
++CONFIG_HID_EMS_FF=m
++CONFIG_HID_EZKEY=m
++CONFIG_HID_FT260=m
++CONFIG_HID_GEMBIRD=m
++CONFIG_HID_GENERIC=m
++CONFIG_HID_GFRM=m
++CONFIG_HID_GLORIOUS=m
++CONFIG_HID_GREENASIA=m
++CONFIG_HID_GT683R=m
++CONFIG_HID_GYRATION=m
++CONFIG_HID_HOLTEK=m
++CONFIG_HID_ICADE=m
++CONFIG_HID_ITE=m
++CONFIG_HID_JABRA=m
++CONFIG_HID_KENSINGTON=m
++CONFIG_HID_KEYTOUCH=m
++CONFIG_HID_KYE=m
++CONFIG_HID_LCPOWER=m
++CONFIG_HID_LED=m
++CONFIG_HID_LETSKETCH=m
++CONFIG_HID_LOGITECH=m
++CONFIG_HID_LOGITECH_DJ=m
++CONFIG_HID_LOGITECH_HIDPP=m
++CONFIG_HID_MACALLY=m
++CONFIG_HID_MAGICMOUSE=m
++CONFIG_HID_MALTRON=m
++CONFIG_HID_MAYFLASH=m
++CONFIG_HID_MCP2221=m
++CONFIG_HID_MEGAWORLD_FF=m
++CONFIG_HID_MICROSOFT=m
++CONFIG_HID_MONTEREY=m
++CONFIG_HID_MULTITOUCH=m
++CONFIG_HID_NINTENDO=m
++CONFIG_HID_NTI=m
++CONFIG_HID_NTRIG=m
++CONFIG_HID_ORTEK=m
++CONFIG_HID_PANTHERLORD=m
++CONFIG_HID_PENMOUNT=m
++CONFIG_HID_PETALYNX=m
++CONFIG_HID_PICOLCD=m
++CONFIG_HID_PICOLCD_BACKLIGHT=y
++CONFIG_HID_PICOLCD_LCD=y
++CONFIG_HID_PICOLCD_LEDS=y
++CONFIG_HID_PID=y
++CONFIG_HID_PLANTRONICS=m
++CONFIG_HID_PLAYSTATION=m
++CONFIG_HID_PRIMAX=m
++CONFIG_HID_PRODIKEYS=m
++CONFIG_HID_PXRC=m
++CONFIG_HID_RAZER=m
++CONFIG_HID_RETRODE=m
++CONFIG_HID_RMI=m
++CONFIG_HID_ROCCAT=m
++CONFIG_HID_SAITEK=m
++CONFIG_HID_SAMSUNG=m
++CONFIG_HID_SEMITEK=m
++CONFIG_HID_SENSOR_ACCEL_3D=m
++CONFIG_HID_SENSOR_ALS=m
++CONFIG_HID_SENSOR_CUSTOM_INTEL_HINGE=m
++CONFIG_HID_SENSOR_DEVICE_ROTATION=m
++CONFIG_HID_SENSOR_GYRO_3D=m
++CONFIG_HID_SENSOR_HUB=m
++CONFIG_HID_SENSOR_HUMIDITY=m
++CONFIG_HID_SENSOR_IIO_COMMON=m
++CONFIG_HID_SENSOR_IIO_TRIGGER=m
++CONFIG_HID_SENSOR_INCLINOMETER_3D=m
++CONFIG_HID_SENSOR_MAGNETOMETER_3D=m
++CONFIG_HID_SENSOR_TEMP=m
++CONFIG_HID_SIGMAMICRO=m
++CONFIG_HID_SMARTJOYPLUS=m
++CONFIG_HID_SONY=m
++CONFIG_HID_SPEEDLINK=m
++CONFIG_HID_STEAM=m
++CONFIG_HID_STEELSERIES=m
++CONFIG_HID_SUNPLUS=m
++CONFIG_HID_THINGM=m
++CONFIG_HID_THRUSTMASTER=m
++CONFIG_HID_TIVO=m
++CONFIG_HID_TOPRE=m
++CONFIG_HID_TOPSEED=m
++CONFIG_HID_TWINHAN=m
++CONFIG_HID_U2FZERO=m
++CONFIG_HID_UCLOGIC=m
++CONFIG_HID_UDRAW_PS3=m
++CONFIG_HID_VIEWSONIC=m
++CONFIG_HID_VIVALDI=m
++CONFIG_HID_WACOM=m
++CONFIG_HID_WALTOP=m
++CONFIG_HID_WIIMOTE=m
++CONFIG_HID_XIAOMI=m
++CONFIG_HID_XINMO=m
++CONFIG_HID_ZEROPLUS=m
++CONFIG_HID_ZYDACRON=m
++CONFIG_IIO=y
++CONFIG_INPUT_JOYSTICK=y
++CONFIG_INPUT_MISC=y
++CONFIG_INPUT_UINPUT=y
++CONFIG_JOYSTICK_XPAD=m
++CONFIG_JOYSTICK_XPAD_FF=y
++CONFIG_JOYSTICK_XPAD_LEDS=y
++CONFIG_LCD_CLASS_DEVICE=m
++CONFIG_LEDS_CLASS_MULTICOLOR=m
++CONFIG_UHID=m
++CONFIG_USB_ANNOUNCE_NEW_DEVICES=y
++CONFIG_USB_HIDDEV=y
++CONFIG_USB_PRINTER=m
++CONFIG_HID_EVISION=m
++CONFIG_HID_SUPPORT=y
++CONFIG_HID_NVIDIA_SHIELD=m
++CONFIG_HID_GOOGLE_STADIA_FF=m
++CONFIG_HID_WINWING=m
++CONFIG_HID_GOODIX_SPI=m
++CONFIG_SPI=y
++
++# usb
++CONFIG_DRM=y
++CONFIG_DRM_UDL=m
++CONFIG_SND_USB_AUDIO=m
++CONFIG_SND_USB_AUDIO_MIDI_V2=y
++CONFIG_USB_NET_RNDIS_HOST=m
++CONFIG_USB_RTL8152=m
++CONFIG_USB_SERIAL=m
++CONFIG_USB_SERIAL_CP210X=m
++CONFIG_USB_SERIAL_SIMPLE=m
++CONFIG_USB_STORAGE=m
++CONFIG_USB_UAS=m
++CONFIG_USB_USBNET=m
++
++# debug
++CONFIG_DYNAMIC_DEBUG=y
++CONFIG_DYNAMIC_FTRACE=y
++CONFIG_FTRACE=y
++CONFIG_FUNCTION_TRACER=y
++
++# immutable
++CONFIG_EFIVAR_FS=m
++CONFIG_DM_VERITY=m
++
++# hardening
++CONFIG_SECURITY_DMESG_RESTRICT=y
++CONFIG_SECURITY_YAMA=y
++CONFIG_CFI=y
++# CONFIG_CFI_PERMISSIVE is not set
++CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
++
++# wine
++CONFIG_NTSYNC=m
+diff --git a/arch/arm/mach-qcom/Kconfig b/arch/arm/mach-qcom/Kconfig
+index f4765be1b2a0965c8273585f2a27db95dc328d6c..85b06e4910d971b9b05121528f2d2bee249df541 100644
+--- a/arch/arm/mach-qcom/Kconfig
++++ b/arch/arm/mach-qcom/Kconfig
+@@ -4,6 +4,7 @@ menuconfig ARCH_QCOM
+ 	depends on ARCH_MULTI_V7
+ 	select ARM_GIC
+ 	select ARM_AMBA
++	select IOMMU_DMA
+ 	select CLKSRC_QCOM
+ 	select HAVE_ARM_ARCH_TIMER
+ 	select PINCTRL
+diff --git a/arch/arm/mm/dma-mapping.c b/arch/arm/mm/dma-mapping.c
+index fb2eb0ed7bb8786a76930a9056a2d20f33ac807f..4fbbf23b8f4393fc7ebc2f8e8da31dc04f78cca0 100644
+--- a/arch/arm/mm/dma-mapping.c
++++ b/arch/arm/mm/dma-mapping.c
+@@ -1737,6 +1737,13 @@ void arch_teardown_dma_ops(struct device *dev)
+ 	set_dma_ops(dev, NULL);
+ }
+ 
++#ifdef CONFIG_IOMMU_DMA
++void arch_dma_prep_coherent(struct page *page, size_t size)
++{
++	__dma_clear_buffer(page, size, NORMAL);
++}
++#endif
++
+ void *arch_dma_alloc(struct device *dev, size_t size, dma_addr_t *dma_handle,
+ 		gfp_t gfp, unsigned long attrs)
+ {

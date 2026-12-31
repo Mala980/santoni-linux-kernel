@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
 # Local/CI build script for the Xiaomi Redmi 4X (santoni) mainline kernel.
+# Fetches the official kernel.org release tarball and applies patches/*.patch.
 # Usage: scripts/build-kernel.sh [workdir]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKDIR="${1:-$REPO_ROOT/work}"
-KERNEL_REPO="${KERNEL_REPO:-msm89x7-mainline/linux}"
-KERNEL_REF="${KERNEL_REF:-msm89x7/7.1.3}"
+KERNEL_VERSION="${KERNEL_VERSION:-7.3.11}"
+KERNEL_SERIES="${KERNEL_VERSION%%.*}.x"
+KERNEL_URL="${KERNEL_URL:-https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_SERIES}/linux-${KERNEL_VERSION}.tar.xz}"
+KERNEL_TARBALL="$WORKDIR/linux-${KERNEL_VERSION}.tar.xz"
 ROOT_DEV="${ROOT_DEV:-/dev/mmcblk1p2}"
 
 mkdir -p "$WORKDIR"
 cd "$WORKDIR"
 
-if [ ! -d linux/.git ]; then
-  git init -q linux
-  git -C linux remote add origin "https://github.com/${KERNEL_REPO}.git"
+if [ ! -s "$KERNEL_TARBALL" ]; then
+  echo ">>> downloading $KERNEL_URL"
+  curl -fSL --retry 3 -o "$KERNEL_TARBALL.part" "$KERNEL_URL"
+  mv "$KERNEL_TARBALL.part" "$KERNEL_TARBALL"
 fi
-git -C linux fetch --depth 1 origin "$KERNEL_REF"
-git -C linux checkout -q FETCH_HEAD
+
+rm -rf linux
+mkdir -p linux
+echo ">>> extracting Linux $KERNEL_VERSION"
+tar -xJf "$KERNEL_TARBALL" -C linux --strip-components=1
 
 shopt -s nullglob
 for p in "$REPO_ROOT"/patches/*.patch; do

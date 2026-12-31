@@ -18,9 +18,12 @@ intended to boot an OpenWrt/ImmortalWrt rootfs from a microSD card (dual-boot, i
 | Power | PM8937 + PMI8950 (SPMI, SMB2 charger, fuel gauge, WLED backlight, haptics) |
 | USB | USB gadget/configfs (RNDIS/ECM/NCM/Mass Storage/ACM) |
 
-The default kernel source is [`msm89x7-mainline/linux`](https://github.com/msm89x7-mainline/linux),
-a mainline Linux fork (currently `msm89x7/7.1.3` = Linux 7.1.3 + MSM8917/37/40 support) that already carries the
-santoni DTS and driver patches. Additional fixes are applied from `patches/*.patch` in lexical order.
+The default source is the official **Linux 7.3.11** tarball from
+[kernel.org](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz).
+MSM89x7/MSM8940/santoni support is carried as a numbered patch series in `patches/`, split by
+subsystem and applied in lexical order. The platform patch series is ported from the
+[`msm89x7-mainline/linux`](https://github.com/msm89x7-mainline/linux) `barni2000/msm89x7/7.3-develop`
+branch (based on Linux 7.3.8), rebased onto 7.3.11, followed by santoni-specific fixes.
 
 ## Repository layout
 
@@ -43,8 +46,7 @@ gh run watch
 
 Inputs:
 
-- `kernel_repo` (default `msm89x7-mainline/linux`)
-- `kernel_ref` (default `msm89x7/7.1.3`)
+- `kernel_version` (default `7.3.11`; downloaded from `cdn.kernel.org`)
 - `root_dev` (default `/dev/mmcblk1p2`; on santoni the microSD card is `mmcblk1` and internal eMMC is `mmcblk0`)
 - `release_tag` (optional: publish assets as GitHub Release)
 
@@ -60,8 +62,7 @@ Artifacts produced:
 ## Local build
 
 ```bash
-KERNEL_REPO=msm89x7-mainline/linux KERNEL_REF=msm89x7/7.1.3 \
-ROOT_DEV=/dev/mmcblk1p2 \
+KERNEL_VERSION=7.3.11 ROOT_DEV=/dev/mmcblk1p2 \
 ./scripts/build-kernel.sh ./work
 ```
 
@@ -92,4 +93,4 @@ Dump them from the running Android device (`/vendor/firmware_mnt/image`, `/syste
 ## Adding driver patches
 
 Put `git format-patch` files in `patches/` (e.g. `0001-arm64-dts-qcom-msm8940-xiaomi-santoni-....patch`).
-The workflow applies every `patches/*.patch` on top of the selected kernel ref and fails if a patch does not apply.
+The workflow extracts the selected kernel.org tarball, applies every `patches/*.patch` in lexical order and fails if a patch does not apply.
