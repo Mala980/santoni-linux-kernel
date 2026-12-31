@@ -99,6 +99,12 @@ nor are IMEI, `modemst*`, `persist`, or SIM identifiers. Dump firmware from the 
 (`/vendor/firmware_mnt/image`, `/system/etc/firmware`, `/data/vendor/wifi`) and copy it into the OpenWrt
 rootfs `/lib/firmware` (or package it as a private artifact).
 
+## License
+
+This repository is licensed under the **GNU General Public License v2.0 only**
+(`GPL-2.0-only`), matching the Linux kernel patches and drivers it carries.
+See [`LICENSE`](LICENSE) for the full license text.
+
 ## Adding driver patches
 
 Put `git format-patch` files in `patches/` (e.g. `0001-arm64-dts-qcom-msm8940-xiaomi-santoni-....patch`).
