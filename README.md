@@ -12,7 +12,7 @@ intended to boot an OpenWrt/ImmortalWrt rootfs from a microSD card (dual-boot, i
 | Touchscreen | EDT FT5x06 (`edt,edt-ft5406` on I2C) |
 | Flash LED | PMI8950 SPMI flash (`qcom,spmi-flash-led-v1`, driver `leds-qcom-flash-v1`) |
 | Status LEDs | AW2013 RGB (`awinic,aw2013`) |
-| Cellular data | MSS remoteproc (`qcom_q6v5_mss`), QRTR, RMNET, IPA2 lite, QMI |
+| Cellular data | MSS remoteproc (`qcom_q6v5_mss`), QRTR, RMNET, mainline IPA v2.x/BAM, QMI |
 | WiFi | WCNSS remoteproc (`qcom_wcnss_pil`) + `wcn36xx` (WCN3620) |
 | Bluetooth / GPS | WCNSS subsystem, QDSP6 |
 | Power | PM8937 + PMI8950 (SPMI, SMB2 charger, fuel gauge, WLED backlight, haptics) |

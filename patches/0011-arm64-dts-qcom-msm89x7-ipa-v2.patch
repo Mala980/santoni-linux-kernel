@@ -1,0 +1,175 @@
+diff --git a/arch/arm64/boot/dts/qcom/msm8940.dtsi b/arch/arm64/boot/dts/qcom/msm8940.dtsi
+--- a/arch/arm64/boot/dts/qcom/msm8940.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8940.dtsi
+@@ -7,6 +7,19 @@
+ 
+ /delete-node/ &bam_dmux;
+ 
++/ {
++	reserved-memory {
++		/*
++		 * IPA v2.x system table window: IOVA-space reservation
++		 * (IOMMU_RESV_RESERVED, no reg) so the DMA allocator
++		 * cannot hand out an overlapping IOVA.
++		 */
++		ipa_sys_window: ipa-system-window {
++			iommu-addresses = <&ipa 0xfd900000 0x100000>;
++		};
++	};
++};
++
+ &apps_iommu {
+ 	/* IPA */
+ 	iommu-ctx@18000 {
+@@ -29,15 +42,42 @@
+ };
+ 
+ &soc {
+-	ipa: ipa@7900000 {
+-		compatible = "qcom,ipa-lite-v2.6";
+-		reg = <0x7900000 0x47000>;
++	/* address is 7900000 (downstream ipa-base) + 40000 */
++	ipa: ipa@7940000 {
++		compatible = "qcom,msm8953-ipa";
++
++		reg = <0x07940000 0x2000>,
++		      <0x07945000 0x2000>;
++		reg-names = "ipa-reg", "ipa-shared";
++
++		interrupts = <GIC_SPI 228 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "ipa";
++
+ 		clocks = <&rpmcc RPM_SMD_IPA_CLK>;
+-		interrupts = <GIC_SPI 228 IRQ_TYPE_EDGE_RISING>,
+-			     <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
+-		interrupt-names = "ipa", "dma";
++		clock-names = "core";
++
++		dmas = <&ipa_bam 2>, <&ipa_bam 3>,
++		       <&ipa_bam 4>, <&ipa_bam 5>;
++		dma-names = "ap_lan_rx", "cmd_tx",
++			    "ap_modem_tx", "ap_modem_rx";
++
++		iommus = <&apps_iommu 0x18>;
++
++		memory-region = <&ipa_sys_window>;
++
++		status = "disabled";
++	};
++
++	ipa_bam: dma-controller@7904000 {
++		compatible = "qcom,bam-v1.7.0";
++		reg = <0x07904000 0x27000>;
++		interrupts = <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&rpmcc RPM_SMD_IPA_CLK>;
++		clock-names = "bam_clk";
++		#dma-cells = <1>;
++		qcom,ee = <0>;
++
+ 		iommus = <&apps_iommu 0x18>;
+-		modem-remoteproc = <&modem>;
+ 
+ 		status = "disabled";
+ 	};
+diff --git a/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts b/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts
+--- a/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts
++++ b/arch/arm64/boot/dts/qcom/msm8940-xiaomi-santoni.dts
+@@ -207,6 +207,10 @@
+ 	status = "okay";
+ };
+ 
++&ipa_bam {
++	status = "okay";
++};
++
+ &lab {
+ 	regulator-min-microvolt = <5500000>;
+ 	regulator-max-microvolt = <5500000>;
+diff --git a/arch/arm64/boot/dts/qcom/msm8940-xiaomi-ugg.dts b/arch/arm64/boot/dts/qcom/msm8940-xiaomi-ugg.dts
+--- a/arch/arm64/boot/dts/qcom/msm8940-xiaomi-ugg.dts
++++ b/arch/arm64/boot/dts/qcom/msm8940-xiaomi-ugg.dts
+@@ -264,6 +264,10 @@
+ 	status = "okay";
+ };
+ 
++&ipa_bam {
++	status = "okay";
++};
++
+ &lpass_codec{
+ 	status = "okay";
+ };
+diff --git a/arch/arm64/boot/dts/qcom/msm8953.dtsi b/arch/arm64/boot/dts/qcom/msm8953.dtsi
+--- a/arch/arm64/boot/dts/qcom/msm8953.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8953.dtsi
+@@ -348,6 +348,15 @@
+ 
+ 			qcom,client-id = <1>;
+ 		};
++
++		/*
++		 * IPA v2.x system table window: IOVA-space reservation
++		 * (IOMMU_RESV_RESERVED, no reg) so the DMA allocator
++		 * cannot hand out an overlapping IOVA.
++		 */
++		ipa_sys_window: ipa-system-window {
++			iommu-addresses = <&ipa 0xfd900000 0x100000>;
++		};
+ 	};
+ 
+ 	smp2p-adsp {
+@@ -1823,22 +1832,40 @@
+ 			status = "disabled";
+ 		};
+ 
+-		ipa: ipa@7900000 {
+-			compatible = "qcom,ipa-lite-v2.6";
+-			reg = <0x7900000 0x47000>;
++		/* address is 7900000 (downstream ipa-base) + 40000 */
++		ipa: ipa@7940000 {
++			compatible = "qcom,msm8953-ipa";
++
++			reg = <0x07940000 0x2000>,
++			      <0x07945000 0x2000>;
++			reg-names = "ipa-reg", "ipa-shared";
++
++			interrupts = <GIC_SPI 228 IRQ_TYPE_EDGE_RISING>;
++			interrupt-names = "ipa";
++
+ 			clocks = <&rpmcc RPM_SMD_IPA_CLK>;
+-			interrupts = <GIC_SPI 228 IRQ_TYPE_EDGE_RISING>,
+-				     <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
+-			interrupt-names = "ipa", "dma";
+-			interconnects = <&snoc MAS_IPA RPM_ACTIVE_TAG
+-					 &bimc SLV_EBI RPM_ACTIVE_TAG>,
+-					<&snoc MAS_IPA RPM_ACTIVE_TAG
+-					 &snoc SLV_IMEM RPM_ACTIVE_TAG>,
+-					<&bimc MAS_APPS_PROC RPM_ACTIVE_TAG
+-					 &pcnoc SLV_IPA_CFG RPM_ACTIVE_TAG>;
+-			interconnect-names = "ipa-mem", "ipa-imem", "cpu-cfg";
++			clock-names = "core";
++
++			dmas = <&ipa_bam 2>, <&ipa_bam 3>,
++			       <&ipa_bam 4>, <&ipa_bam 5>;
++			dma-names = "ap_lan_rx", "cmd_tx",
++				    "ap_modem_tx", "ap_modem_rx";
++
++			iommus = <&apps_iommu 0x18>;
++
++			memory-region = <&ipa_sys_window>;
++		};
++
++		ipa_bam: dma-controller@7904000 {
++			compatible = "qcom,bam-v1.7.0";
++			reg = <0x07904000 0x27000>;
++			interrupts = <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&rpmcc RPM_SMD_IPA_CLK>;
++			clock-names = "bam_clk";
++			#dma-cells = <1>;
++			qcom,ee = <0>;
++
+ 			iommus = <&apps_iommu 0x18>;
+-			modem-remoteproc = <&mpss>;
+ 		};
+ 
+ 		i2c_4: i2c@78b8000 {
