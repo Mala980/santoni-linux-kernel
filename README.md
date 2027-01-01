@@ -36,7 +36,8 @@ patches/                             Numbered git-format-patch style patches
 scripts/build-kernel.sh              Reproducible build script used by CI/local builds
 scripts/mkbootimg.py                 Dependency-free Android boot v0 image packer (4096-byte pages)
 scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
-scripts/openwrt/                     Santoni bring-up, cellular daemon/init, UIM helper, modules.d cleanup
+scripts/openwrt/                     Santoni bring-up, cellular daemon/init, UIM helper, modules.d cleanup,
+                                     external overlay fetch for pinned third-party LuCI apps
 ```
 
 ## Build via GitHub Actions
@@ -92,7 +93,17 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
    must be selected explicitly so `/sbin/wifi` and `/lib/netifd/wireless` exist, and LuCI
    packages are needed for the web UI. In the rootfs `/etc/config/network`, set
    `option bridge_empty '1'` on the `br-lan` device so netifd creates the bridge before
-   `rc.local` creates the USB gadget. Pack a 740 MiB ext4 image for the 741 MiB p2.
+   the USB gadget service adds `usb0`. Pack a 740 MiB ext4 image for the 741 MiB p2.
+   The selected `akbar-npj` apps (`luci-app-sms-manager`,
+   `luci-app-usb-gadget` + `uci-usb-gadget`, `luci-app-clients`) are fetched at the
+   pinned commit `a94225b82efb1d83099da10476584233499cee20` into an external overlay
+   with `scripts/openwrt/fetch-akbar-luci-apps.sh /path/outside/repo/openwrt-files`
+   and are **not** stored in this GPL-2.0-only repository (`luci-app-sms-manager` is
+   GPL-3.0). Apply the Santoni overlay adjustments documented in
+   [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) (ModemManager autoconfig
+   without IMSI, pinned RNDIS+ACM identity/MACs, USB backend fixes, and disabled SMS
+   service) before building. Do not install `uci-usb-gadget` `kmod-*` dependencies:
+   this kernel already has the USB gadget functions built in.
 5. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`),
    run `scripts/openwrt/clean-modules-d.sh` to prune unavailable module entries (and dangling
    `/etc/modules-boot.d` links), and copy private
@@ -102,9 +113,11 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
 6. Install the OpenWrt helpers from `scripts/openwrt/` into their target paths (`santoni-bringup.init`
    as `/etc/init.d/santoni-bringup`, `santoni-cellular` as `/usr/local/sbin/santoni-cellular`,
    `santoni-cellular.init` as `/etc/init.d/santoni-cellular`, `santoni-uim-init` and `qmicli-new` under
-   `/usr/local/sbin`, plus `rc.local` and the configs/helpers described in the docs). Keep the static
-   aarch64 `/usr/bin/rmtfs` binary since OpenWrt has no official package for it, and configure
-   `network.wwan` (`device 'qmapmux0.0'`) in the `wan` firewall zone.
+   `/usr/local/sbin`, plus `rc.local` and the configs/helpers described in the docs, including
+   `/etc/init.d/usb-gadget` + `/etc/config/usbgadget` from the external app overlay;
+   `rc.local` only persists filtered boot logs while the service creates the USB gadget.
+   Keep the static aarch64 `/usr/bin/rmtfs` binary since OpenWrt has no official package for it,
+   and configure `network.wwan` (`device 'qmapmux0.0'`) in the `wan` firewall zone.
 7. Boot with the SD card inserted. See [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md)
    for the full OpenWrt 25.12.7 setup, `firewall4`/nftables notes, WiFi AP (`wcn36xx`, `phy0-ap0`),
    clock sync over QMI network time, hardware status, and LTE/4G+ CA findings. WiFi uses
@@ -121,7 +134,10 @@ rootfs `/lib/firmware` (or package it as a private artifact).
 
 This repository is licensed under the **GNU General Public License v2.0 only**
 (`GPL-2.0-only`), matching the Linux kernel patches and drivers it carries.
-See [`LICENSE`](LICENSE) for the full license text.
+See [`LICENSE`](LICENSE) for the full license text. The optional third-party
+LuCI overlay fetched by `scripts/openwrt/fetch-akbar-luci-apps.sh` is not part
+of this repository; `luci-app-sms-manager` is GPL-3.0 (Rafał Wabik / IceG,
+eko.one.pl forum) and remains outside the GPL-2.0-only tree.
 
 ## Adding driver patches
 

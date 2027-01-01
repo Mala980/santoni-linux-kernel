@@ -58,15 +58,58 @@ for ModemManager; the existing `wwan` interface intentionally remains
 without double-controlling the bearer. The protocol is available if a new
 ModemManager-managed interface is configured later.
 
-`luci-app-sms-manager` from the `akbar-npj` reference (IceG/eko.one.pl) is
-not in the official 25.12.7 feeds and was evaluated but not adopted in this
-clean build. It is a third-party LuCI/ModemManager app with its own init,
-UCI defaults, and LED helpers; adding it later should be done through an SDK
-build with testing against this cellular stack. Likewise, the existing
-`/usr/bin/rmtfs` binary is already built from `linux-msm/rmtfs` source and
-matches the santoni partition layout; the `akbar-npj` rmtfs init is aimed at
-MSM8916 `by-partlabel` layouts, so the existing `santoni-bringup` launch was
-kept.
+The selected third-party LuCI apps from the `akbar-npj` reference
+(`akbar-npj/msm8916-openwrt`, pinned commit
+`a94225b82efb1d83099da10476584233499cee20`) are integrated as a
+build-time-fetched external `FILES` overlay, not copied into this
+GPL-2.0-only repository:
+
+- `luci-app-sms-manager` (GPL-3.0, Rafał Wabik / IceG, eko.one.pl forum) —
+  SMS, USSD, AT and configuration pages plus a ModemManager status widget.
+  The service is preconfigured disabled with a mode `0600`
+  `/etc/config/sms_manager`, prefix `+62`, all modem selectors pointed at
+  `Modem/0`, and LED notifications off.
+- `luci-app-usb-gadget` + `uci-usb-gadget` (GPL-2.0) — USB gadget overview
+  and configuration UI plus the configfs `usb-gadget` service/backend.
+- `luci-app-clients` (GPL-2.0) — read-only associated Wi-Fi client list
+  backed by `/usr/sbin/sta-list` (`iw station dump`).
+
+Run `scripts/openwrt/fetch-akbar-luci-apps.sh /path/outside/repo/openwrt-files`
+to fetch the pinned upstream tree into an overlay directory outside the
+repository. The custom kernel already has the gadget functions built in
+(`usb_f_rndis`, `usb_f_acm`, `libcomposite`, `configfs`, etc.), so the
+`uci-usb-gadget` `kmod-*` package dependencies are intentionally not
+installed; only the shell/JS/config files are overlaid. The local overlay is
+then adjusted for santoni as follows:
+
+- SMS Manager: drop the upstream `uci-defaults` scripts (preseeded config,
+  service left disabled); patch `sms_manager_autoconfig` to resolve the SIM
+  and country prefix through ModemManager (`mmcli -m ... -K` and
+  `mmcli -i ... -K` operator-code) instead of QMI/IMSI paths, and never read
+  or print IMSI/MSISDN. `--report`/`--status` print only modem, MCC, prefix,
+  ports, and `pnumber`. Patch `10_sms_manager_info.js` to obtain modem
+  operator/access/signal with `mmcli -m N -K` (the rootfs has no
+  `/usr/bin/md_modemmanager` helper), and remove the no-op `sleep` exec calls
+  in `sms_manager_readsms.js` that had no rpcd ACL entry. The AT tab keeps its
+  upstream warning: commands require ModemManager debug mode and are not
+  available at the default log level.
+- USB Gadget: pin RNDIS+ACM (`1d6b:0105`, serial `santoni-sd`, manufacturer
+  `Mala980`, product `Santoni OpenWrt`, fixed host/device MACs
+  `02:11:22:33:44:55`/`02:11:22:33:44:66`); fix configfs mount detection by
+  checking `/proc/mounts` (no `mountpoint`/`truncate` dependency); add a sized
+  `dd` fallback for mass-storage images; and replace the old `rc.local`
+  manual gadget setup with `S99usb-gadget` and `S99usb-gadget-probe` service
+  links. The service backend/hotplug path adds `usb0` to `br-lan`.
+- Clients: use upstream `clients.js` and `sta-list` unchanged; its rpcd ACL
+  grants exec on `/usr/sbin/sta-list`.
+- Privacy hardening: `ModemManager` init starts with `LOG_LEVEL="WARN"` so
+  IMSI values are not logged to syslog, and `rc.local` filters
+  IMSI/ICCID/IMEI/MEID/ESN/equipment ID before persisting boot logs to p1.
+
+Likewise, the existing `/usr/bin/rmtfs` binary is already built from
+`linux-msm/rmtfs` source and matches the santoni partition layout; the
+`akbar-npj` rmtfs init is aimed at MSM8916 `by-partlabel` layouts, so the
+existing `santoni-bringup` launch was kept.
 
 Important: `wifi-scripts` is not pulled automatically by every package list.
 Include it explicitly (it also pulls `ucode-mod-digest`). Without it,
@@ -162,16 +205,20 @@ config device
 Without `bridge_empty '1'`, netifd does not create an empty `br-lan` at boot;
 the LAN interface reports `NO_DEVICE`, dnsmasq generates no DHCP range, and the
 USB gadget never gets its IPv4 address. Do not rely on a static `list ports
-'usb0'` entry: `rc.local` creates the configfs gadget after netifd starts, so
-`usb0` does not exist yet when netifd builds the bridge.
+'usb0'` entry: the `usb-gadget` service creates the configfs gadget after
+netifd starts, so `usb0` does not exist yet when netifd builds the bridge; the
+hotplug/backend path adds it to `br-lan` once created.
 
-`/etc/rc.local` sets up the configfs gadget (`1d6b:0105`, RNDIS + ACM), attaches
-`usb0`/`usb1` to `br-lan`, starts the USB ACM debug shell on `ttyGS0`, and
-writes boot logs to `/mnt/mmcblk1p1`. After boot, dnsmasq serves
-`192.168.13.100-192.168.13.249` on UDP/67 and the host receives a DHCP lease
-(e.g. `192.168.13.203/24`). The USB gadget re-enumerates automatically after a
-normal reboot; with the fixed bring-up wait it appears roughly 30 seconds after
-reboot.
+`/etc/init.d/usb-gadget` (`S99usb-gadget`, config `/etc/config/usbgadget`)
+sets up the configfs gadget (`1d6b:0105`, RNDIS + ACM, fixed serial/MACs)
+using the kernel's built-in gadget functions; the backend/hotplug path adds
+`usb0` to `br-lan`, and the service starts the USB ACM debug shell on
+`ttyGS0` once the UDC is bound. `/etc/rc.local` only persists filtered boot
+logs to `/mnt/mmcblk1p1` and no longer creates the gadget manually. After
+boot, dnsmasq serves `192.168.13.100-192.168.13.249` on UDP/67 and the host
+receives a DHCP lease (e.g. `192.168.13.203/24`). The USB gadget
+re-enumerates automatically after a normal reboot; with the fixed bring-up
+wait it appears roughly 30 seconds after reboot.
 
 ### WiFi AP
 
@@ -289,11 +336,24 @@ cold reboot:
   `DISTRIB_TARGET='armsr/armv8'`, `DISTRIB_ARCH='aarch64_generic'`;
   `apk-tools 3.0.5`; 221 installed packages including LuCI (`luci`,
   `luci-ssl`, `luci-app-firewall`, `luci-proto-modemmanager`),
-  `uhttpd`, `rpcd`, `wifi-scripts`, and `ucode-mod-digest`.
+  `uhttpd`, `rpcd`, `wifi-scripts`, and `ucode-mod-digest` (the three
+  third-party apps are overlaid files, so the apk package count is
+  unchanged).
 - LuCI HTTPS responds on `https://192.168.13.1/`; the root login redirects
   to `/cgi-bin/luci/` with an authenticated session cookie, and `rpcd`
-  exposes the `luci`, `luci-rpc`, `network`, `system`, and `session` ubus
-  objects.
+  exposes the `luci`, `luci-rpc`, `network`, `system`, `session`, and
+  `sms_manager_sms_forward` ubus objects.
+- Third-party app pages return HTTP 200 and have satisfied menu entries:
+  SMS Manager (`Received Messages`, `Send Messages`, `USSD Codes`,
+  `AT Commands`, `Configuration`, support), USB Gadget (`Overview`,
+  `Configuration`), and Clients. `sms_manager_autoconfig --report` returns
+  `modem=/org/freedesktop/ModemManager1/Modem/0`, `mcc=510`, `prefix=+62`
+  and `pnumber=+62` without reading IMSI; `rpcd` exposes
+  `sms_manager_sms_forward.forward`, and `/usr/sbin/sta-list` returns
+  `{"stations":[]}` when no Wi-Fi clients are associated.
+- ModemManager runs with `--log-level=WARN`; boot logs and syslog contain no
+  IMSI, ICCID, IMEI, MEID, or ESN values. Any sensitive lines are also
+  filtered before `rc.local` writes p1 boot logs.
 - Clean boot with MSM8940/santoni DT; remoteproc0/1/2 all `running`; system
   time and timezone (`Asia/Jakarta`, WIB) correct after modem network-time
   sync; `msm`, Venus, and nftables modules auto-load; no missing-module
@@ -301,9 +361,10 @@ cold reboot:
 - `br-lan` is up with `192.168.13.1/24`, contains `usb0` and `phy0-ap0`,
   dnsmasq serves DHCP on `0.0.0.0:67` with range
   `192.168.13.100-192.168.13.249`, and the USB host gets an IPv4 lease.
-- USB gadget `1d6b:0105` (`Santoni OpenWrt`, RNDIS+ACM) re-enumerates on boot;
-  IPv4 SSH works and the ACM debug shell on `ttyGS0` is available. Modem
-  enable requests are throttled to one at boot (no repeated enable loop).
+- USB gadget `1d6b:0105` (`Santoni OpenWrt`, RNDIS+ACM) re-enumerates on boot
+  with configfs RNDIS IAD/`os_desc` descriptors; IPv4 SSH works and the ACM
+  debug shell on `ttyGS0` accepts login over USB. Modem enable requests are
+  throttled to one at boot (no repeated enable loop).
 - WiFi AP (`wcn36xx`, WCN3620) is up: SSID `OpenWrt`, 2.4 GHz channel 11,
   HT20, txpower 20 dBm, MAC `02:11:22:33:44:77`, netdev `phy0-ap0` UP and
   bridge member, `hostapd: AP-ENABLED`.
@@ -395,5 +456,8 @@ blocked/redirected by the current SIM package quota.
 - `scripts/openwrt/clean-modules-d.sh`: prune `/etc/modules.d` entries for
   modules not shipped by this kernel build and remove dangling
   `/etc/modules-boot.d` symlinks.
+- `scripts/openwrt/fetch-akbar-luci-apps.sh`: fetch the pinned
+  `akbar-npj/msm8916-openwrt` LuCI apps into an external `FILES` overlay,
+  outside this repository (see "Third-party LuCI apps" above).
 - `scripts/extract-firmware.sh`: build `/lib/firmware` from a private Android
   hardware dump (run locally; do not commit output).
