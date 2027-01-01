@@ -37,5 +37,16 @@ for f in /etc/modules.d/*; do
 		rm -f "$tmp"
 	fi
 done
-logger -t clean-modules-d "kept $kept module entries, dropped $dropped"
-echo "kept $kept dropped $dropped"
+# OpenWrt's kmod package metadata may leave /etc/modules-boot.d symlinks pointing
+# at /etc/modules.d entries removed above. Drop dangling symlinks so kmodloader
+# does not log "failed to open" on every boot.
+boot_dropped=0
+for l in /etc/modules-boot.d/*; do
+	[ -L "$l" ] || continue
+	if [ ! -e "$l" ]; then
+		rm -f "$l"
+		boot_dropped=$((boot_dropped + 1))
+	fi
+done
+logger -t clean-modules-d "kept $kept module entries, dropped $dropped; removed $boot_dropped dangling modules-boot.d links"
+echo "kept $kept dropped $dropped bootlinks_removed $boot_dropped"

@@ -43,8 +43,30 @@ The verified package set includes:
 
 ```text
 modemmanager qmi-utils curl wpad-basic-mbedtls wifi-scripts \
-iw wireless-regdb dbus glib2 libqrtr-glib
+iw wireless-regdb dbus glib2 libqrtr-glib \
+luci luci-ssl luci-app-firewall luci-proto-modemmanager
 ```
+
+The explicit extra-package list is kept in
+`scripts/openwrt/openwrt-packages.txt`. The clean ImageBuilder rootfs has 221
+installed packages. LuCI is served by
+`uhttpd` over HTTPS (`luci-ssl`), with `rpcd`/`uhttpd-mod-ubus` providing the
+RPC backend. Both HTTP and HTTPS listeners and root login were verified.
+`luci-proto-modemmanager` is the official 25.12.7 netifd protocol/LuCI page
+for ModemManager; the existing `wwan` interface intentionally remains
+`proto 'none'` so `santoni-cellular` owns IPv4/DNS/route/firewall setup
+without double-controlling the bearer. The protocol is available if a new
+ModemManager-managed interface is configured later.
+
+`luci-app-sms-manager` from the `akbar-npj` reference (IceG/eko.one.pl) is
+not in the official 25.12.7 feeds and was evaluated but not adopted in this
+clean build. It is a third-party LuCI/ModemManager app with its own init,
+UCI defaults, and LED helpers; adding it later should be done through an SDK
+build with testing against this cellular stack. Likewise, the existing
+`/usr/bin/rmtfs` binary is already built from `linux-msm/rmtfs` source and
+matches the santoni partition layout; the `akbar-npj` rmtfs init is aimed at
+MSM8916 `by-partlabel` layouts, so the existing `santoni-bringup` launch was
+kept.
 
 Important: `wifi-scripts` is not pulled automatically by every package list.
 Include it explicitly (it also pulls `ucode-mod-digest`). Without it,
@@ -55,7 +77,8 @@ Build with the custom `FILES` overlay and package selection, for example:
 
 ```bash
 make image PROFILE=generic PACKAGES="<base packages> modemmanager qmi-utils \
-  curl wpad-basic-mbedtls wifi-scripts iw wireless-regdb" \
+  curl wpad-basic-mbedtls wifi-scripts iw wireless-regdb \
+  luci luci-ssl luci-app-firewall luci-proto-modemmanager" \
   FILES=/path/to/openwrt-files BIN_DIR=/path/to/out
 ```
 
@@ -116,7 +139,10 @@ OpenWrt 25.12 rootfs images may contain `/etc/modules.d` entries for modules
 that this kernel does not build (for example generic `6.12.122` modules).
 `scripts/openwrt/clean-modules-d.sh` drops entries whose `.ko` is absent from
 `/lib/modules/7.3.11-chewy` so kmodloader does not log missing-module errors on
-every boot. The verified rootfs has 20 pruned `/etc/modules.d` files.
+every boot. It also removes dangling `/etc/modules-boot.d` symlinks left by
+package metadata for those deleted entries. The verified rootfs has 20 pruned
+`/etc/modules.d` files (42 module entries) and 3 valid `/etc/modules-boot.d`
+links (`libphy`, `mii`, `phylink`).
 
 ## 3. Networking, USB gadget, and WiFi AP
 
@@ -261,10 +287,17 @@ cold reboot:
 - `DISTRIB_ID='OpenWrt'`, `DISTRIB_RELEASE='25.12.7'`,
   `DISTRIB_REVISION='r33553-be3d18fc70'`,
   `DISTRIB_TARGET='armsr/armv8'`, `DISTRIB_ARCH='aarch64_generic'`;
-  `apk-tools 3.0.5`; 189 installed packages.
+  `apk-tools 3.0.5`; 221 installed packages including LuCI (`luci`,
+  `luci-ssl`, `luci-app-firewall`, `luci-proto-modemmanager`),
+  `uhttpd`, `rpcd`, `wifi-scripts`, and `ucode-mod-digest`.
+- LuCI HTTPS responds on `https://192.168.13.1/`; the root login redirects
+  to `/cgi-bin/luci/` with an authenticated session cookie, and `rpcd`
+  exposes the `luci`, `luci-rpc`, `network`, `system`, and `session` ubus
+  objects.
 - Clean boot with MSM8940/santoni DT; remoteproc0/1/2 all `running`; system
   time and timezone (`Asia/Jakarta`, WIB) correct after modem network-time
-  sync; `msm`, Venus, and nftables modules auto-load.
+  sync; `msm`, Venus, and nftables modules auto-load; no missing-module
+  errors from `kmodloader` for `/etc/modules.d` or `/etc/modules-boot.d`.
 - `br-lan` is up with `192.168.13.1/24`, contains `usb0` and `phy0-ap0`,
   dnsmasq serves DHCP on `0.0.0.0:67` with range
   `192.168.13.100-192.168.13.249`, and the USB host gets an IPv4 lease.
@@ -321,9 +354,10 @@ Hardware-dependent limitations observed on this unit:
   `1, 3, 5, 7, 8, 38, 39, 40, 41` (extended query also lists `66, 252,
   255`). `--nas-get-system-selection-preference` confirmed this after
   migration.
-- Active serving cell in the latest test: LTE band 1 (2100 MHz), EARFCN 500,
-  PLMN 51010, registration `home`, signal quality ~65%, packet service
-  attached.
+- Active serving cell in the latest clean-rootfs boot: LTE band 3 (1800 MHz),
+  EARFCN 1850, PLMN 51010 (`TELKOMSEL`), registration `home`, signal quality
+  70%, packet service attached (an earlier test on the same SIM camped on LTE
+  band 1, EARFCN 500, ~65%).
 - DMS capabilities report max TX/RX channel rates `50000000` /
   `100000000` bps and networks `cdma20001x, evdo, gsm, umts, lte, tds`.
 - Device hardware supports LTE-A 2CA Cat6 (up to 300/100 Mbps) per
@@ -359,6 +393,7 @@ blocked/redirected by the current SIM package quota.
 - `scripts/openwrt/santoni-uim-init`: USIM primary GW provisioning helper.
 - `scripts/openwrt/qmicli-new`: wrapper around `/usr/bin/qmicli`.
 - `scripts/openwrt/clean-modules-d.sh`: prune `/etc/modules.d` entries for
-  modules not shipped by this kernel build.
+  modules not shipped by this kernel build and remove dangling
+  `/etc/modules-boot.d` symlinks.
 - `scripts/extract-firmware.sh`: build `/lib/firmware` from a private Android
   hardware dump (run locally; do not commit output).

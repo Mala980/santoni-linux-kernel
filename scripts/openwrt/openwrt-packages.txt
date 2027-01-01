@@ -1,0 +1,13 @@
+# Extra packages for OpenWrt 25.12.7 ImageBuilder (armsr/armv8, generic)
+# Default profile packages are added by the ImageBuilder in addition to these.
+modemmanager
+qmi-utils
+curl
+wpad-basic-mbedtls
+wifi-scripts
+iw
+wireless-regdb
+luci
+luci-ssl
+luci-app-firewall
+luci-proto-modemmanager

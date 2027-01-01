@@ -85,13 +85,17 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
 4. Use the latest stable official OpenWrt rootfs (`25.12.7`, target `armsr/armv8`,
    profile `generic`, arch `aarch64_generic`, `apk`-based) from
    <https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/> or the matching
-   ImageBuilder. Include `modemmanager qmi-utils curl wpad-basic-mbedtls wifi-scripts iw
-   wireless-regdb`; `wifi-scripts` must be selected explicitly so `/sbin/wifi` and
-   `/lib/netifd/wireless` exist. In the rootfs `/etc/config/network`, set
+   ImageBuilder. Include the extra packages listed in
+   `scripts/openwrt/openwrt-packages.txt` (`modemmanager qmi-utils curl
+   wpad-basic-mbedtls wifi-scripts iw wireless-regdb luci luci-ssl
+   luci-app-firewall luci-proto-modemmanager`); `wifi-scripts`
+   must be selected explicitly so `/sbin/wifi` and `/lib/netifd/wireless` exist, and LuCI
+   packages are needed for the web UI. In the rootfs `/etc/config/network`, set
    `option bridge_empty '1'` on the `br-lan` device so netifd creates the bridge before
    `rc.local` creates the USB gadget. Pack a 740 MiB ext4 image for the 741 MiB p2.
 5. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`),
-   run `scripts/openwrt/clean-modules-d.sh` to prune unavailable module entries, and copy private
+   run `scripts/openwrt/clean-modules-d.sh` to prune unavailable module entries (and dangling
+   `/etc/modules-boot.d` links), and copy private
    firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`). GPU/display
    firmware (`qcom/a530_pm4.fw`, `qcom/a530_pfp.fw`, `qcom/a530v3_gpmu.fw2`) is loaded after rootfs mount
    because `CONFIG_DRM_MSM=m`.
