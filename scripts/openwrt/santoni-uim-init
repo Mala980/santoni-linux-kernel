@@ -1,0 +1,20 @@
+#!/bin/sh
+# Activate the USIM primary GW provisioning session (normally done by Android RIL).
+Q=/usr/local/sbin/qmicli-new
+i=0
+out=""
+while [ "$i" -lt 120 ]; do
+	out="$($Q -d qrtr://0 --uim-get-card-status 2>/dev/null)" && break
+	sleep 1
+	i=$((i + 1))
+done
+echo "$out" | grep -q "Card state: 'present'" || exit 0
+if ! echo "$out" | grep -q "Primary GW:.*slot"; then
+	AID="$(echo "$out" | grep "usim (2)" -A3 | tail -1 | tr -d '\t ')"
+	[ -n "$AID" ] && $Q -d qrtr://0 --uim-change-provisioning-session="slot=1,activate=yes,session-type=primary-gw-provisioning,aid=$AID" >>/tmp/uim-init.log 2>&1
+fi
+sleep 2
+if pgrep ModemManager >/dev/null 2>&1; then
+	/etc/init.d/modemmanager restart >/dev/null 2>&1
+fi
+exit 0

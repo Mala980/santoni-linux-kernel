@@ -1,7 +1,7 @@
 # santoni-linux-kernel
 
 GitHub Actions build pipeline for a **mainline Linux kernel on Xiaomi Redmi 4X (santoni / MSM8940)**,
-intended to boot an OpenWrt/ImmortalWrt rootfs from a microSD card (dual-boot, internal Android data untouched).
+intended to boot an official **OpenWrt 25.12.7** rootfs from a microSD card (dual-boot, internal Android data untouched).
 
 ## Hardware support targeted by this kernel
 
@@ -31,12 +31,12 @@ branch (based on Linux 7.3.8), rebased onto 7.3.11, followed by santoni-specific
 .github/workflows/build-kernel.yml   GitHub Actions workflow
 configs/pmos-qcom-msm89x7.config     Base postmarketOS msm89x7 kernel config
 configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display, OpenWrt rootfs)
-docs/OPENWRT-SANTONI.md              OpenWrt deployment, cellular/CA status, known limitations
+docs/OPENWRT-SANTONI.md              OpenWrt 25.12.7 deployment, WiFi/cellular/CA status, limitations
 patches/                             Numbered git-format-patch style patches
 scripts/build-kernel.sh              Reproducible build script used by CI/local builds
 scripts/mkbootimg.py                 Dependency-free Android boot v0 image packer (4096-byte pages)
 scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
-scripts/openwrt/                     Persistent cellular daemon/init and modules.d cleanup helper
+scripts/openwrt/                     Santoni bring-up, cellular daemon/init, UIM helper, modules.d cleanup
 ```
 
 ## Build via GitHub Actions
@@ -71,26 +71,40 @@ KERNEL_VERSION=7.3.11 ROOT_DEV=/dev/mmcblk1p2 \
 
 Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`, `libelf-dev`, `xz-utils`, `zstd`, `python3`, `curl`.
 
-## Using the kernel with an OpenWrt SD card
+## Using the kernel with an OpenWrt 25.12.7 SD card
 
 1. Back up the phone boot partition first (`boot.img` from TWRP/root dump).
 2. Write the 4 GB SD card with the reference layout:
    - p1: 60 MB ext4 boot partition (UUID `b52b9da9-d216-4648-af1f-c0aead51599d`)
    - p2: rootfs ext4, grown to fill the card, UUID `434467c7-bcbb-4ac9-bb6d-1e07e688d609`
-   (`xiaomi-santoni.img.gz` already has this layout; replace p2 contents with OpenWrt rootfs or resize in place.)
+   (`xiaomi-santoni.img.gz` already has this layout; replace p2 contents with the official OpenWrt rootfs or resize in place.)
 3. Flash the new kernel to the phone boot partition:
    ```bash
    fastboot flash boot boot.img
    ```
-4. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`) and copy
+4. Use the latest stable official OpenWrt rootfs (`25.12.7`, target `armsr/armv8`,
+   profile `generic`, arch `aarch64_generic`, `apk`-based) from
+   <https://downloads.openwrt.org/releases/25.12.7/targets/armsr/armv8/> or the matching
+   ImageBuilder. Include `modemmanager qmi-utils curl wpad-basic-mbedtls wifi-scripts iw
+   wireless-regdb`; `wifi-scripts` must be selected explicitly so `/sbin/wifi` and
+   `/lib/netifd/wireless` exist. In the rootfs `/etc/config/network`, set
+   `option bridge_empty '1'` on the `br-lan` device so netifd creates the bridge before
+   `rc.local` creates the USB gadget. Pack a 740 MiB ext4 image for the 741 MiB p2.
+5. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`),
+   run `scripts/openwrt/clean-modules-d.sh` to prune unavailable module entries, and copy private
    firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`). GPU/display
    firmware (`qcom/a530_pm4.fw`, `qcom/a530_pfp.fw`, `qcom/a530v3_gpmu.fw2`) is loaded after rootfs mount
    because `CONFIG_DRM_MSM=m`.
-5. Boot with the SD card inserted. For persistent cellular data, install the helper from
-   `scripts/openwrt/` and configure `network.wwan` (`qmapmux0.0`) in the `wan` firewall zone. See
-   [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) for the full OpenWrt setup, module load order,
-   firewall/clock-sync notes, hardware status, and LTE/4G+ CA findings. WiFi uses `wpa_supplicant`/`hostapd` with
-   `wcn36xx`; flash LED appears as a LED class device under `/sys/class/leds`.
+6. Install the OpenWrt helpers from `scripts/openwrt/` into their target paths (`santoni-bringup.init`
+   as `/etc/init.d/santoni-bringup`, `santoni-cellular` as `/usr/local/sbin/santoni-cellular`,
+   `santoni-cellular.init` as `/etc/init.d/santoni-cellular`, `santoni-uim-init` and `qmicli-new` under
+   `/usr/local/sbin`, plus `rc.local` and the configs/helpers described in the docs). Keep the static
+   aarch64 `/usr/bin/rmtfs` binary since OpenWrt has no official package for it, and configure
+   `network.wwan` (`device 'qmapmux0.0'`) in the `wan` firewall zone.
+7. Boot with the SD card inserted. See [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md)
+   for the full OpenWrt 25.12.7 setup, `firewall4`/nftables notes, WiFi AP (`wcn36xx`, `phy0-ap0`),
+   clock sync over QMI network time, hardware status, and LTE/4G+ CA findings. WiFi uses
+   `wpa_supplicant`/`hostapd`; flash LED appears as a LED class device under `/sys/class/leds`.
 
 ## Firmware
 

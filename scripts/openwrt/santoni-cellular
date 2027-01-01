@@ -14,19 +14,35 @@ log() {
 }
 
 sync_time() {
-	# First try NTP briefly. Mobile networks may block UDP/123, and a
+	# Prefer 3GPP network time from the modem; it works even when mobile
+	# data is blocked or has no quota. The modem reports UTC time here.
+	qtime=$($Q -d qrtr://0 --nas-get-network-time 2>/dev/null)
+	if [ -n "$qtime" ]; then
+		d=$(printf '%s\n' "$qtime" | sed -n "s/.*3GPP Date: *'\([^']*\)'.*/\1/p" | head -1)
+		t=$(printf '%s\n' "$qtime" | sed -n "s/.*3GPP Time: *'\([^']*\)'.*/\1/p" | head -1)
+		if [ -n "$d" ] && [ -n "$t" ] && date -u -s "$d $t" >/dev/null 2>&1; then
+			log "clock set from modem network time ($d $t UTC)"
+			return 0
+		fi
+	fi
+
+	# Next try NTP briefly. Mobile networks may block UDP/123, and a
 	# foreground ntpd would otherwise linger and be relaunched every loop.
+	before=$(date +%s 2>/dev/null || echo 0)
 	ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 &
 	ntp_pid=$!
 	i=0
-	while [ "$i" -lt 6 ]; do
-		[ "$(date +%Y 2>/dev/null || echo 1970)" -ge 2024 ] && break
+	while kill -0 "$ntp_pid" 2>/dev/null && [ "$i" -lt 8 ]; do
 		sleep 1
 		i=$((i + 1))
 	done
 	kill "$ntp_pid" 2>/dev/null
 	wait "$ntp_pid" 2>/dev/null
-	[ "$(date +%Y 2>/dev/null || echo 1970)" -ge 2024 ] && return 0
+	after=$(date +%s 2>/dev/null || echo 0)
+	if [ "$after" -gt "$before" ] 2>/dev/null; then
+		log "clock set from NTP"
+		return 0
+	fi
 
 	# Fallback: read the Date header from an HTTPS endpoint ignoring the
 	# (currently wrong) certificate validity check, then set the clock.
@@ -54,17 +70,41 @@ sync_time() {
 }
 
 ensure_network_config() {
+	changed=0
 	if ! uci -q get network.wwan >/dev/null 2>&1; then
 		uci set network.wwan=interface
 		uci set network.wwan.proto='none'
-		uci set network.wwan.ifname='qmapmux0.0'
+		changed=1
+	fi
+	# OpenWrt 21.02+ (including 25.12) uses 'device'; keep old 'ifname'
+	# out of the way so netifd resolves the interface cleanly.
+	if [ "$(uci -q get network.wwan.proto)" != "none" ]; then
+		uci set network.wwan.proto='none'
+		changed=1
+	fi
+	if [ "$(uci -q get network.wwan.device)" != "qmapmux0.0" ]; then
+		uci set network.wwan.device='qmapmux0.0'
+		changed=1
+	fi
+	if uci -q get network.wwan.ifname >/dev/null 2>&1; then
+		uci -q delete network.wwan.ifname
+		changed=1
+	fi
+	if [ "$changed" = 1 ]; then
 		uci commit network
-		log "created network.wwan interface for qmapmux0.0"
+		ubus call network reload >/dev/null 2>&1
+		log "configured network.wwan device for qmapmux0.0"
 	fi
 }
 
 firewall_rules_present() {
-	iptables -S syn_flood >/dev/null 2>&1
+	# firewall4 (OpenWrt 22.03+) uses nftables table inet fw4 and the
+	# syn_flood chain; firewall3 used iptables. Support both.
+	if command -v nft >/dev/null 2>&1 && [ -x /sbin/fw4 ]; then
+		nft list chain inet fw4 syn_flood >/dev/null 2>&1
+	else
+		iptables -S syn_flood >/dev/null 2>&1
+	fi
 }
 
 reload_firewall() {
@@ -74,10 +114,10 @@ reload_firewall() {
 	rc=1
 	for attempt in 1 2 3; do
 		if [ "$attempt" = 1 ]; then
-			/etc/init.d/firewall reload >/tmp/fw3-reload.log 2>&1
+			/etc/init.d/firewall reload >/tmp/fw-reload.log 2>&1
 		else
 			sleep 2
-			/etc/init.d/firewall restart >>/tmp/fw3-reload.log 2>&1
+			/etc/init.d/firewall restart >>/tmp/fw-reload.log 2>&1
 		fi
 		rc=$?
 		if firewall_rules_present; then
@@ -85,7 +125,7 @@ reload_firewall() {
 			return 0
 		fi
 	done
-	err=$(tail -n 3 /tmp/fw3-reload.log 2>/dev/null | tr '\n' ' ')
+	err=$(tail -n 3 /tmp/fw-reload.log 2>/dev/null | tr '\n' ' ')
 	log "firewall reload failed (rc=$rc): $err"
 	return 1
 }
@@ -153,15 +193,17 @@ apply_bearer() {
 	if [ -n "$dns" ]; then
 		new_dns="nameserver $dns"
 		if [ "$(cat "$RESOLV_FILE" 2>/dev/null)" != "$new_dns" ]; then
+			mkdir -p /tmp/resolv.conf.d
 			printf '%s\n' "$new_dns" > "$RESOLV_FILE"
 			/etc/init.d/dnsmasq reload >/dev/null 2>&1
 		fi
 	fi
 
-	# Set the clock once data is up (santoni has no battery-backed RTC).
-	if [ "$(date +%Y 2>/dev/null || echo 1970)" -lt 2024 ]; then
-		log "system clock is behind; syncing time"
-		sync_time
+	# Set the clock once per boot once data is up (santoni has no
+	# battery-backed RTC; boot time comes from rootfs file timestamps).
+	if [ ! -e /tmp/.santoni-time-synced ]; then
+		log "syncing system clock"
+		sync_time && touch /tmp/.santoni-time-synced
 	fi
 
 	# Self-heal if the firewall was not applied at boot or was lost.

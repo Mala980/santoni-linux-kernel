@@ -1,9 +1,12 @@
 # OpenWrt on Xiaomi Redmi 4X (santoni)
 
 This document records the working OpenWrt/SD-card setup for the mainline
-Linux `7.3.11-chewy` kernel built by this repository. It covers deployment,
-module loading, cellular data, firewall/NTP persistence, verified hardware
-status, LTE/CA findings, and known limitations.
+Linux `7.3.11-chewy` kernel built by this repository. The root filesystem is
+the latest stable official **OpenWrt 25.12.7** (`r33553-be3d18fc70`) for
+`armsr/armv8`, profile `generic`, architecture `aarch64_generic`, using
+`apk` and `firewall4`/nftables. It covers deployment, module loading, WiFi AP,
+cellular data, firewall/NTP persistence, verified hardware status, LTE/CA
+findings, and known limitations.
 
 ## 1. SD-card layout and boot
 
@@ -28,25 +31,46 @@ androidboot.hardware=qcom androidboot.bootdevice=7824900.sdhci \
 root=/dev/mmcblk1p2 rootfstype=ext4 rootwait rw init=/sbin/init
 ```
 
-## 2. Build artifacts and deployment
+## 2. Official OpenWrt 25.12.7 rootfs build and deployment
 
-The CI workflow produces:
+Use the official OpenWrt 25.12.7 ImageBuilder for `armsr/armv8`:
 
-- `boot.img`
-- `Image.gz`, `Image.gz-dtb`, `msm8940-xiaomi-santoni.dtb`
-- `modules-7.3.11-chewy.tar.xz`
-- `config`, `System.map`
-
-Install into the OpenWrt rootfs:
-
-```sh
-tar -xJf modules-7.3.11-chewy.tar.xz -C /
+```text
+openwrt-imagebuilder-25.12.7-armsr-armv8.Linux-x86_64.tar.zst
 ```
 
-The build script creates top-level symlinks under
-`/lib/modules/7.3.11-chewy/*.ko` for every module. This is required because
-OpenWrt's `kmodloader` only scans the top-level module directory and does not
-recurse into `kernel/`.
+The verified package set includes:
+
+```text
+modemmanager qmi-utils curl wpad-basic-mbedtls wifi-scripts \
+iw wireless-regdb dbus glib2 libqrtr-glib
+```
+
+Important: `wifi-scripts` is not pulled automatically by every package list.
+Include it explicitly (it also pulls `ucode-mod-digest`). Without it,
+`/sbin/wifi` and `/lib/netifd/wireless` are missing, netifd never creates the
+WiFi interface, and `wlan0`/`phy0-ap0` stays down.
+
+Build with the custom `FILES` overlay and package selection, for example:
+
+```bash
+make image PROFILE=generic PACKAGES="<base packages> modemmanager qmi-utils \
+  curl wpad-basic-mbedtls wifi-scripts iw wireless-regdb" \
+  FILES=/path/to/openwrt-files BIN_DIR=/path/to/out
+```
+
+The resulting root filesystem is resized/packed as a 740 MiB ext4 image to fit
+the 741 MiB (`1517568` sectors) `/dev/mmcblk1p2` partition with 1 MiB slack:
+
+```bash
+staging_dir/host/bin/make_ext4fs -L rootfs -l 740M -b 4096 -m 0 \
+  -T "$(date +%s)" newroot.ext4 root-armsr
+gzip -9 -n -c newroot.ext4 > newroot.ext4.gz
+```
+
+Flash it from the p1 upgrade helper (or write the image directly to
+`/dev/mmcblk1p2` while the phone is booted from p1/initramfs). Keep the p1
+boot partition and its boot files unchanged.
 
 ### Firmware (not in this repository)
 
@@ -60,34 +84,97 @@ including:
 - Adreno 505 GPU firmware under `/lib/firmware/qcom/`:
   `a530_pm4.fw`, `a530_pfp.fw`, `a530v3_gpmu.fw2`
 
+The rootfs also retains the old static aarch64 `/usr/bin/rmtfs` (there is no
+official OpenWrt 25.12 `rmtfs` package) and local SIM/modem helper scripts.
 Never commit firmware blobs, IMEI/IMEI2, `modemst*`, `persist`, or SIM
 identifiers to the repository.
 
-## 3. Module loading and boot-order fixes
+### Kernel modules
 
-Relevant config choices in `configs/santoni.config`:
+Install the kernel modules into the rootfs:
 
-- `CONFIG_DRM_MSM=m`: DRM/MSM is a module so the GPU driver probes after the
-  rootfs is mounted and `/lib/firmware/qcom/a530_*.fw` can be loaded. When
-  built-in it probed before rootfs mount and failed with `-ENOENT`.
-- `CONFIG_NETFILTER_XT_MATCH_LIMIT=m`: required by OpenWrt `fw3` rules
-  (`-m limit`, including `syn_flood`). Without it, `syn_flood` degenerates to
-  an unconditional TCP SYN drop, breaking IPv4 SSH.
-- `CONFIG_REGULATOR_QCOM_LABIBB=y`: resolves PMI8950 `pmi8950_labibb`/`lab`
-  supplies so the MIPI-DSI path can probe.
+```sh
+tar -xJf modules-7.3.11-chewy.tar.xz -C /
+```
 
-Custom module lists in `/etc/modules.d/`:
+The build script creates top-level symlinks under
+`/lib/modules/7.3.11-chewy/*.ko` for every module. This is required because
+OpenWrt's `kmodloader` only scans the top-level module directory and does not
+recurse into `kernel/`.
+
+Custom module lists in `/etc/modules.d/` are kept to modules present in this
+kernel build:
 
 - `70-venus`: `mc videodev videobuf2_common videobuf2_v4l2
   videobuf2_memops videobuf2_dma_contig v4l2_mem2mem venus_core venus_dec
   venus_enc` — creates `/dev/video0` (decoder) and `/dev/video1` (encoder).
 - `80-msm`: `msm` — loads the DRM/MSM driver as a module and pulls in the GPU
   firmware/display stack.
+- Additional entries cover flash LED, PHY, I2C, conntrack and nftables support.
 
-OpenWrt rootfs images may contain `/etc/modules.d` entries for modules that
-this kernel does not build. `scripts/openwrt/clean-modules-d.sh` drops entries
-whose `.ko` is absent from `/lib/modules/7.3.11-chewy` so kmodloader does not
-log missing-module errors on every boot.
+OpenWrt 25.12 rootfs images may contain `/etc/modules.d` entries for modules
+that this kernel does not build (for example generic `6.12.122` modules).
+`scripts/openwrt/clean-modules-d.sh` drops entries whose `.ko` is absent from
+`/lib/modules/7.3.11-chewy` so kmodloader does not log missing-module errors on
+every boot. The verified rootfs has 20 pruned `/etc/modules.d` files.
+
+## 3. Networking, USB gadget, and WiFi AP
+
+### LAN bridge and USB RNDIS
+
+`/etc/config/network` has a static `lan` interface on `br-lan`
+(`192.168.13.1/24`) and a `wwan` interface mapped to `qmapmux0.0`. The bridge
+device must include:
+
+```text
+config device
+    option name 'br-lan'
+    option type 'bridge'
+    option bridge_empty '1'
+```
+
+Without `bridge_empty '1'`, netifd does not create an empty `br-lan` at boot;
+the LAN interface reports `NO_DEVICE`, dnsmasq generates no DHCP range, and the
+USB gadget never gets its IPv4 address. Do not rely on a static `list ports
+'usb0'` entry: `rc.local` creates the configfs gadget after netifd starts, so
+`usb0` does not exist yet when netifd builds the bridge.
+
+`/etc/rc.local` sets up the configfs gadget (`1d6b:0105`, RNDIS + ACM), attaches
+`usb0`/`usb1` to `br-lan`, starts the USB ACM debug shell on `ttyGS0`, and
+writes boot logs to `/mnt/mmcblk1p1`. After boot, dnsmasq serves
+`192.168.13.100-192.168.13.249` on UDP/67 and the host receives a DHCP lease
+(e.g. `192.168.13.203/24`). The USB gadget re-enumerates automatically after a
+normal reboot; with the fixed bring-up wait it appears roughly 30 seconds after
+reboot.
+
+### WiFi AP
+
+`/etc/config/wireless` defines `radio0` (`mac80211`, 2.4 GHz, channel 11,
+HT20) and one AP interface (`OpenWrt`, open encryption on the reference
+config, `lan` network, MAC `02:11:22:33:44:77`). OpenWrt 25.12 `wifi-scripts`
+names the AP netdev `phy0-ap0` (not `wlan0`) and adds it to `br-lan`.
+
+`santoni-bringup` starts WCNSS remoteproc2 before ADSP and modem, waits for the
+wiphy (`phy0`) or wireless netdev rather than the legacy `wlan0` name, then
+runs ADSP, rmtfs, SIM provisioning and modem power-on. The wifi hotplug script
+calls `/sbin/wifi config` and `ubus call network.wireless retry` once the
+wiphy appears, so the AP comes up without manual intervention.
+
+### Firewall4 / nftables
+
+OpenWrt 25.12 defaults to `firewall4` and nftables. The `wan` zone includes
+`wan`, `wan6`, and `wwan` with masquerading and `mtu_fix`; `lan` forwards to
+`wan`; `syn_flood` is enabled in the defaults. At runtime the rules are in
+table `inet fw4`:
+
+- `chain syn_flood` contains `limit rate 25/second burst 50 packets return`
+  followed by a drop rule.
+- `chain srcnat_wan` contains `meta nfproto ipv4 masquerade`.
+- `chain accept_to_wan` matches `oifname "qmapmux0.0"`.
+
+The cellular daemon detects `fw4`/nftables by checking `nft list chain inet
+fw4 syn_flood` (with an iptables fallback for older rootfs), reloads the
+firewall after `qmapmux0.0` appears, and self-heals if the chain is missing.
 
 ## 4. Cellular data path (IPA/QRTR/QMI)
 
@@ -129,12 +216,13 @@ The rootfs runs `/usr/local/sbin/santoni-cellular` (source in
 `scripts/openwrt/santoni-cellular`) via `/etc/init.d/santoni-cellular`
 (`START=95`, source in `scripts/openwrt/santoni-cellular.init`). It:
 
-1. Ensures UCI has a logical `wwan` interface mapped to `qmapmux0.0`:
+1. Ensures UCI has a logical `wwan` interface mapped to `qmapmux0.0` using
+   the modern `device` option (not the old `ifname` option):
 
    ```text
    config interface 'wwan'
        option proto 'none'
-       option ifname 'qmapmux0.0'
+       option device 'qmapmux0.0'
    ```
 
    The firewall `wan` zone includes `wan wan6 wwan`, providing masquerading
@@ -145,48 +233,68 @@ The rootfs runs `/usr/local/sbin/santoni-cellular` (source in
    time out with `Timed out waiting for link port 'net/qmapmux0.0'`; the daemon
    retries automatically and the next attempt succeeds.
 3. Adds a default route with metric 100 and writes the DNS server to
-   `/tmp/resolv.conf.d/resolv.conf.auto`, reloading dnsmasq.
+   `/tmp/resolv.conf.d/resolv.conf.auto`, creating the directory first and
+   reloading dnsmasq.
 4. Reloads the firewall after `qmapmux0.0` exists so zone rules resolve the
    interface (the firewall starts before the modem creates the mux netdev).
    The daemon verifies that the `syn_flood` chain actually landed, retries with
    `firewall restart` if needed, and self-heals on later loop iterations if the
    chain is missing.
-5. Because the phone has no battery-backed RTC and boots at 1970, tries a
-   bounded `ntpd -n -q -p pool.ntp.org` run for a few seconds once data is up.
-   Mobile networks here block or filter UDP/123, so if the year is still before
-   2024 it falls back to reading the `Date:` header from
-   `https://my.telkomsel.com` (then `https://example.com`) with certificate
-   verification skipped only for this clock bootstrap, and sets UTC with
-   `date -u -s`. OpenWrt `sysntpd` remains available for later syncs.
+5. Syncs the clock once per boot once data is up. The phone has no
+   battery-backed RTC and OpenWrt's `sysfixtime` boot clock comes from rootfs
+   file timestamps. The daemon first reads 3GPP network time from the modem
+   (`qmicli --nas-get-network-time`), which works even when mobile data is
+   blocked, then falls back to a bounded `ntpd -n -q -p pool.ntp.org` run and
+   finally HTTPS `Date:` headers. A `/tmp/.santoni-time-synced` flag prevents
+   repeated syncing. OpenWrt `sysntpd` remains available for later syncs.
+
+`santoni-bringup` starts rmtfs (`-P -o /etc/rmtfs -r -v -s`) with the persistent
+`modemst1`/`modemst2`/`fsc`/`fsg` symlinks, runs `santoni-uim-init` to activate
+the USIM provisioning session, and powers the modem on once via ModemManager
+instead of spamming `--enable` every second.
 
 ## 5. Verified runtime status
 
-Verified on the reference OpenWrt rootfs with `7.3.11-chewy` after flashing
-the CI artifact and cold-rebooting into `Linux 7.3.11-chewy #1 SMP PREEMPT Thu
-Dec 31 14:22:59 WIB 2026`:
+Verified with the official OpenWrt 25.12.7 rootfs and `7.3.11-chewy` after a
+cold reboot:
 
-- Clean boot with MSM8940/santoni DT; cpuidle states active; PSCI PC-mode
-  switch skipped safely via `force-psci-domains`.
-- Shared qcom IOMMU context bank grouping works; IPA/BAM probe without IOVA
-  mismatch; `rmnet_ipa0` present.
-- `msm`, Venus, and `xt_limit` all auto-load from `/etc/modules.d` on a fresh
-  boot with matching module BTF (no manual rebind needed).
-- SIM registration succeeds on Telkomsel LTE; data path comes back
-  automatically after reboot over `qmapmux0.0`; strict HTTPS request to the
-  carrier portal returns HTTP 200 (`ssl_verify=0`); DNS resolves; default
-  route and NAT/masquerade are active.
-- `xt_limit` present; `syn_flood` chain uses `-m limit ... RETURN` plus DROP;
-  IPv4 SSH and LAN/WAN forwarding work. Boot-time clock catch-up via HTTP
-  `Date:` sets 2026 time, after which normal TLS verification succeeds.
+- `DISTRIB_ID='OpenWrt'`, `DISTRIB_RELEASE='25.12.7'`,
+  `DISTRIB_REVISION='r33553-be3d18fc70'`,
+  `DISTRIB_TARGET='armsr/armv8'`, `DISTRIB_ARCH='aarch64_generic'`;
+  `apk-tools 3.0.5`; 189 installed packages.
+- Clean boot with MSM8940/santoni DT; remoteproc0/1/2 all `running`; system
+  time and timezone (`Asia/Jakarta`, WIB) correct after modem network-time
+  sync; `msm`, Venus, and nftables modules auto-load.
+- `br-lan` is up with `192.168.13.1/24`, contains `usb0` and `phy0-ap0`,
+  dnsmasq serves DHCP on `0.0.0.0:67` with range
+  `192.168.13.100-192.168.13.249`, and the USB host gets an IPv4 lease.
+- USB gadget `1d6b:0105` (`Santoni OpenWrt`, RNDIS+ACM) re-enumerates on boot;
+  IPv4 SSH works and the ACM debug shell on `ttyGS0` is available. Modem
+  enable requests are throttled to one at boot (no repeated enable loop).
+- WiFi AP (`wcn36xx`, WCN3620) is up: SSID `OpenWrt`, 2.4 GHz channel 11,
+  HT20, txpower 20 dBm, MAC `02:11:22:33:44:77`, netdev `phy0-ap0` UP and
+  bridge member, `hostapd: AP-ENABLED`.
+- SIM registration succeeds automatically on Telkomsel (`51010`, home
+  network) with LTE access technology. The bearer comes back over
+  `qmapmux0.0`, gets the carrier IPv4/prefix/gateway, default route metric
+  100, DNS `192.168.152.30`, and firewall4 NAT/syn_flood rules are present.
+  DNS resolution works. `https://my.telkomsel.com` returns HTTP 200 with
+  verified TLS after the modem time sync (`curl` without `-k`,
+  `ssl_verify_result=0`).
+- On the latest test, external HTTP requests returned the carrier redirect
+  `302` to `https://tsel.me/worryfree`, and external HTTPS handshakes were
+  reset by the carrier, while the carrier portal itself returned 200. This is
+  consistent with the SIM/package quota or carrier policy, not a rootfs or
+  modem-bringup failure; the LTE bearer and routing/NAT are active.
 - GPU/display driver `msm` loads from module, initializes `msm 1.13.0`, loads
-  `qcom/a530_pm4.fw` and `qcom/a530_pfp.fw`, and creates `/dev/dri/card0`,
-  `/dev/dri/renderD128`, and `fb0`.
+  `qcom/a530_pm4.fw` and `qcom/a530_pfp.fw`, and creates `/dev/dri/card0` and
+  `/dev/dri/renderD128` (plus `fb0`).
 - Venus video driver creates `/dev/video0` (decoder) and `/dev/video1`
   (encoder). Its `error reading F/W version` log is non-fatal: the vendor
   firmware version string does not match known prefixes, but the driver binds
   and exposes the V4L2 devices.
-- WiFi AP (`wcn36xx`, WCN3620) is usable on 2.4 GHz. Normal `reboot` from
-  OpenWrt works and the phone re-enumerates the USB gadget after boot.
+- `/dev/mmcblk1p2` is mounted as `/` (`ext4`, clean); `/dev/mmcblk1p1` is
+  mounted at `/mnt/mmcblk1p1`; boot logs are written there.
 
 Hardware-dependent limitations observed on this unit:
 
@@ -198,17 +306,24 @@ Hardware-dependent limitations observed on this unit:
 - No sound card is instantiated in the current setup; audio path is not
   validated.
 - Non-fatal boot/runtime messages remain: `qcom_rng e3000.rng: TRNG support
-  not detected`, missing `regulatory.db`, flash dummy boost regulator
-  warnings, optional little-cluster cpuidle power-domain topology cleanup,
-  missing OpenWrt firewall include scripts, `FLOWOFFLOAD` unavailable warning,
-  and `nlbwmon` netlink/conntrack dump failures.
+  not detected`, early `regulatory.db` load failure before rootfs mount
+  (WiFi firmware still boots and AP works afterward), flash dummy boost
+  regulator warnings, optional little-cluster cpuidle power-domain topology
+  cleanup, transient `wifi-scripts: Bug: PHY is undefined for device` before
+  wcn36xx registers `phy0` (retried successfully), and Venus F/W version
+  warning.
 
 ## 6. LTE bands and CA (4G / 4G+) findings
 
 - Modem DMS reports supported LTE bands:
   `1, 3, 5, 7, 8, 38, 39, 40, 41`.
-- The LTE band preference was restored to the full supported list after
-  testing; tests that restricted preference to B1/B3 or B3 were temporary.
+- The LTE band preference is the full supported list:
+  `1, 3, 5, 7, 8, 38, 39, 40, 41` (extended query also lists `66, 252,
+  255`). `--nas-get-system-selection-preference` confirmed this after
+  migration.
+- Active serving cell in the latest test: LTE band 1 (2100 MHz), EARFCN 500,
+  PLMN 51010, registration `home`, signal quality ~65%, packet service
+  attached.
 - DMS capabilities report max TX/RX channel rates `50000000` /
   `100000000` bps and networks `cdma20001x, evdo, gsm, umts, lte, tds`.
 - Device hardware supports LTE-A 2CA Cat6 (up to 300/100 Mbps) per
@@ -226,17 +341,23 @@ Hardware-dependent limitations observed on this unit:
     71 `InvalidQmiCommand` on modem firmware
     `MPSS.TA.2.3.c1-00395-8953_GEN_PACK-1_V048 1 [Apr 10 2017 09:00:00]`.
 
-Conclusion: **4G LTE data works and was verified. 4G+ (LTE-A carrier
-aggregation) is a hardware capability of the phone (2CA Cat6), but it was not
-activated/reported by the current Telkomsel cell/deployment, so 4G+
-activation cannot be confirmed on this network.** A different cell/site or
-carrier with CA enabled would be required to validate 4G+ end-to-end.
+Conclusion: **4G LTE data path is up and registered, and the full band
+preference is intact. 4G+ (LTE-A carrier aggregation) is a hardware
+capability of the phone (2CA Cat6), but it was not activated/reported by the
+current Telkomsel cell/deployment, so 4G+ activation cannot be confirmed on
+this network.** A different cell/site or carrier with CA enabled would be
+required to validate 4G+ end-to-end. External HTTPS may additionally be
+blocked/redirected by the current SIM package quota.
 
 ## 7. Helper scripts
 
 - `scripts/openwrt/santoni-cellular`: persistent ModemManager bearer +
   IPv4/DNS/route/firewall/clock-sync daemon.
 - `scripts/openwrt/santoni-cellular.init`: procd init script (`START=95`).
+- `scripts/openwrt/santoni-bringup.init`: OpenWrt init script (`START=35`)
+  for remoteprocs, rmtfs, SIM provisioning, and one-shot modem enable.
+- `scripts/openwrt/santoni-uim-init`: USIM primary GW provisioning helper.
+- `scripts/openwrt/qmicli-new`: wrapper around `/usr/bin/qmicli`.
 - `scripts/openwrt/clean-modules-d.sh`: prune `/etc/modules.d` entries for
   modules not shipped by this kernel build.
 - `scripts/extract-firmware.sh`: build `/lib/firmware` from a private Android
