@@ -12,10 +12,11 @@ intended to boot an official **OpenWrt 25.12.7** rootfs from a microSD card (dua
 | Touchscreen | EDT FT5x06 (`edt,edt-ft5406` on I2C) |
 | Flash LED | PMI8950 SPMI flash (`qcom,spmi-flash-led-v1`, driver `leds-qcom-flash-v1`) |
 | Status LEDs | AW2013 RGB (`awinic,aw2013`) |
-| Cellular data | MSS remoteproc (`qcom_q6v5_mss`), QRTR, RMNET, mainline IPA v2.x/BAM, QMI |
+| Cellular data | MSS remoteproc (`qcom_q6v5_mss`), QRTR, RMNET, mainline IPA v2.x/BAM, QMI, native netifd `proto modemmanager` |
 | WiFi | WCNSS remoteproc (`qcom_wcnss_pil`) + `wcn36xx` (WCN3620) |
 | Bluetooth / GPS | WCNSS subsystem, QDSP6 |
-| Power | PM8937 + PMI8950 (SPMI, SMB2 charger, fuel gauge, WLED backlight, haptics) |
+| Audio | MSM8916 digital/analog + q6afe/q6asm/q6routing (`xiaomi-santoni` sound card) |
+| Power / battery | PM8937 + PMI8950 (SPMI, SMB2 charger, fuel gauge, WLED backlight, haptics); `qcom-battery` + `qcom-smbchg-usb` supplies |
 | USB | USB gadget/configfs (RNDIS/ECM/NCM/Mass Storage/ACM) |
 
 The default source is the official **Linux 7.3.11** tarball from
@@ -30,14 +31,16 @@ branch (based on Linux 7.3.8), rebased onto 7.3.11, followed by santoni-specific
 ```
 .github/workflows/build-kernel.yml   GitHub Actions workflow
 configs/pmos-qcom-msm89x7.config     Base postmarketOS msm89x7 kernel config
-configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display, OpenWrt rootfs)
-docs/OPENWRT-SANTONI.md              OpenWrt 25.12.7 deployment, WiFi/cellular/CA status, limitations
+configs/santoni.config               Extra fragment (built-in modem/WiFi/LED/display/OpenWrt rootfs)
+docs/OPENWRT-SANTONI.md              OpenWrt 25.12.7 deployment, native ModemManager/netifd,
+                                     adapted apps, WiFi/cellular/CA status, limitations
 patches/                             Numbered git-format-patch style patches
 scripts/build-kernel.sh              Reproducible build script used by CI/local builds
 scripts/mkbootimg.py                 Dependency-free Android boot v0 image packer (4096-byte pages)
 scripts/extract-firmware.sh          Build /lib/firmware from an Android santoni hardware dump
-scripts/openwrt/                     Santoni bring-up, cellular daemon/init, UIM helper, modules.d cleanup,
-                                     external overlay fetch for pinned third-party LuCI apps
+scripts/openwrt/                     Santoni bring-up, cellular supervisor/init, UIM helper,
+                                     modules.d cleanup, external overlay fetch for pinned
+                                     third-party LuCI apps
 ```
 
 ## Build via GitHub Actions
@@ -93,35 +96,67 @@ Requires `clang`, `lld`, `llvm`, `dwarves`, `bc`, `bison`, `flex`, `libssl-dev`,
    must be selected explicitly so `/sbin/wifi` and `/lib/netifd/wireless` exist, and LuCI
    packages are needed for the web UI. In the rootfs `/etc/config/network`, set
    `option bridge_empty '1'` on the `br-lan` device so netifd creates the bridge before
-   the USB gadget service adds `usb0`. Pack a 740 MiB ext4 image for the 741 MiB p2.
-   The selected `akbar-npj` apps (`luci-app-sms-manager`,
-   `luci-app-usb-gadget` + `uci-usb-gadget`, `luci-app-clients`) are fetched at the
-   pinned commit `a94225b82efb1d83099da10476584233499cee20` into an external overlay
+   the USB gadget service adds `usb0`, and configure `network.wwan` for the native
+   netifd ModemManager protocol:
+   ```text
+   config interface 'wwan'
+       option proto 'modemmanager'
+       option device 'qcom-soc'
+       option apn 'internet'
+       option iptype 'ipv4'
+       option metric '100'
+       option disable_modem '0'
+   ```
+   Add `wwan` to the `wan` firewall zone. netifd then owns the bearer IPv4 address,
+   default route, DNS and firewall interface membership. Use the two external-overlay
+   fixes from `docs/OPENWRT-SANTONI.md`: the patched `sbin/netifd` (treats santoni's dotted
+   `qmapmux0.0` netdev without `DEVTYPE=vlan` as a simple device) and the minimally fixed
+   `lib/netifd/proto/modemmanager.sh` (skip empty PLMN, tolerate initial EPS bearer,
+   transient connect retry, `disable_modem` default `0`). Pack a 740 MiB ext4 image for the
+   741 MiB p2.
+   The selected `akbar-npj` apps (`luci-app-sms-manager`, `luci-app-usb-gadget` +
+   `uci-usb-gadget`, `luci-app-clients`, `luci-app-battery`, `luci-app-led-setup`,
+   `luci-app-update-notify`, `luci-app-modem-watchdog`, `luci-app-ufi-voice`) are fetched
+   at the pinned commit `a94225b82efb1d83099da10476584233499cee20` into an external overlay
    with `scripts/openwrt/fetch-akbar-luci-apps.sh /path/outside/repo/openwrt-files`
    and are **not** stored in this GPL-2.0-only repository (`luci-app-sms-manager` is
-   GPL-3.0). Apply the Santoni overlay adjustments documented in
-   [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) (ModemManager autoconfig
-   without IMSI, pinned RNDIS+ACM identity/MACs, USB backend fixes, and disabled SMS
-   service) before building. Do not install `uci-usb-gadget` `kmod-*` dependencies:
-   this kernel already has the USB gadget functions built in.
+   GPL-3.0; other apps carry their upstream GPL-2.0/2.0-only licenses). Apply the Santoni
+   overlay adjustments documented in
+   [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md) (ModemManager autoconfig without
+   IMSI, pinned RNDIS+ACM identity/MACs, USB backend fixes, disabled SMS service and SMS LED
+   guard, JS battery page with 1 A/current-limit controls, unified santoni LED monitor with
+   RGB defaults and flash LED off by default, package-only update notice, minimal `wwan`/`qmapmux0.0` bearer
+   watchdog, and UFI voice configuration/status page without the unsupported VoLTE stack)
+   before building. Do not install `uci-usb-gadget` or other 6.12 `kmod-*` dependencies:
+   this kernel already has the USB gadget functions built in. `luci-app-wifi-sta` is
+   intentionally excluded.
 5. Unpack `modules-<kernelrelease>.tar.xz` into the OpenWrt rootfs (`/lib/modules/<kernelrelease>/`),
    run `scripts/openwrt/clean-modules-d.sh` to prune unavailable module entries (and dangling
    `/etc/modules-boot.d` links), and copy private
    firmware extracted from Android into `/lib/firmware` (see `scripts/extract-firmware.sh`). GPU/display
    firmware (`qcom/a530_pm4.fw`, `qcom/a530_pfp.fw`, `qcom/a530v3_gpmu.fw2`) is loaded after rootfs mount
-   because `CONFIG_DRM_MSM=m`.
+   because `CONFIG_DRM_MSM=m`. Add the custom module lists from the external overlay:
+   `etc/modules.d/81-audio` (q6afe/q6asm/q6routing/MSM8916 sound card), `65-ledtrig-timer`
+   (kernel timer trigger for LED patterns), `70-venus`, `80-msm` and `60-leds-qcom-flash`.
 6. Install the OpenWrt helpers from `scripts/openwrt/` into their target paths (`santoni-bringup.init`
    as `/etc/init.d/santoni-bringup`, `santoni-cellular` as `/usr/local/sbin/santoni-cellular`,
    `santoni-cellular.init` as `/etc/init.d/santoni-cellular`, `santoni-uim-init` and `qmicli-new` under
    `/usr/local/sbin`, plus `rc.local` and the configs/helpers described in the docs, including
-   `/etc/init.d/usb-gadget` + `/etc/config/usbgadget` from the external app overlay;
-   `rc.local` only persists filtered boot logs while the service creates the USB gadget.
-   Keep the static aarch64 `/usr/bin/rmtfs` binary since OpenWrt has no official package for it,
-   and configure `network.wwan` (`device 'qmapmux0.0'`) in the `wan` firewall zone.
+   `/etc/init.d/usb-gadget` + `/etc/config/usbgadget`, `battery-settings` + `battery-ctl`,
+   `santoni-led-monitor` + `led-probe` + `/usr/share/msm89xx/leds.sh` + `/etc/config/leds`,
+   `modem-bearer-watchdog` + `/etc/config/modem-watchdog`, `update-notify` +
+   `/etc/config/update-notify`, and `ufi-voice-status` + `/etc/config/ufivoice`, all from the
+   external app overlay; `rc.local` only persists filtered boot logs while the service creates
+   the USB gadget. Keep the static aarch64 `/usr/bin/rmtfs` binary since OpenWrt has no official
+   package for it. `santoni-cellular` is a supervisor only (UCI validation, modem-online recovery,
+   clock sync, firewall self-heal); netifd owns the bearer data path.
 7. Boot with the SD card inserted. See [`docs/OPENWRT-SANTONI.md`](docs/OPENWRT-SANTONI.md)
-   for the full OpenWrt 25.12.7 setup, `firewall4`/nftables notes, WiFi AP (`wcn36xx`, `phy0-ap0`),
-   clock sync over QMI network time, hardware status, and LTE/4G+ CA findings. WiFi uses
-   `wpa_supplicant`/`hostapd`; flash LED appears as a LED class device under `/sys/class/leds`.
+   for the full OpenWrt 25.12.7 setup, native ModemManager/netifd notes, `firewall4`/nftables
+   rules, WiFi AP (`wcn36xx`, `phy0-ap0`), clock sync over QMI network time, adapted app
+   details, hardware status, LTE/4G+ CA findings, and limitations (broken LCD/touchscreen,
+   no charge-stop/voltage limit, no full VoLTE user-space stack, SMS AT requires ModemManager
+   debug level, carrier HTTPS redirect/quota blocking update checks). WiFi uses
+   `wpa_supplicant`/`hostapd`; status LEDs appear as LED class devices under `/sys/class/leds`.
 
 ## Firmware
 
@@ -137,7 +172,8 @@ This repository is licensed under the **GNU General Public License v2.0 only**
 See [`LICENSE`](LICENSE) for the full license text. The optional third-party
 LuCI overlay fetched by `scripts/openwrt/fetch-akbar-luci-apps.sh` is not part
 of this repository; `luci-app-sms-manager` is GPL-3.0 (Rafał Wabik / IceG,
-eko.one.pl forum) and remains outside the GPL-2.0-only tree.
+eko.one.pl forum), and the other selected reference packages retain their
+upstream GPL-2.0/2.0-only licenses and remain outside the GPL-2.0-only tree.
 
 ## Adding driver patches
 

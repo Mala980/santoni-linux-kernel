@@ -1,12 +1,12 @@
 #!/bin/sh
-# Bring up and maintain the santoni cellular data path via ModemManager + rmnet/qmapmux.
-# The modem exposes an IPA QMAP link (rmnet_ipa0); ModemManager creates the mux netdev
-# and reports static operator IPv4 settings, which this daemon applies to the interface.
+# Santoni cellular data path supervisor.
+# network.wwan uses the native netifd "modemmanager" protocol, which owns the
+# bearer IPv4 address, default route, DNS and fw4 interface membership.  This
+# daemon only handles boot timing, modem-online recovery, clock sync and
+# firewall self-heal; it deliberately does not configure the bearer itself.
 
 Q=/usr/local/sbin/qmicli-new
-APN=internet
-STATE_FILE=/tmp/santoni-cellular.state
-RESOLV_FILE=/tmp/resolv.conf.d/resolv.conf.auto
+INTERFACE=wwan
 TAG=santoni-cellular
 
 log() {
@@ -73,17 +73,30 @@ ensure_network_config() {
 	changed=0
 	if ! uci -q get network.wwan >/dev/null 2>&1; then
 		uci set network.wwan=interface
-		uci set network.wwan.proto='none'
 		changed=1
 	fi
-	# OpenWrt 21.02+ (including 25.12) uses 'device'; keep old 'ifname'
-	# out of the way so netifd resolves the interface cleanly.
-	if [ "$(uci -q get network.wwan.proto)" != "none" ]; then
-		uci set network.wwan.proto='none'
+	if [ "$(uci -q get network.wwan.proto)" != "modemmanager" ]; then
+		uci set network.wwan.proto='modemmanager'
 		changed=1
 	fi
-	if [ "$(uci -q get network.wwan.device)" != "qmapmux0.0" ]; then
-		uci set network.wwan.device='qmapmux0.0'
+	if [ "$(uci -q get network.wwan.device)" != "qcom-soc" ]; then
+		uci set network.wwan.device='qcom-soc'
+		changed=1
+	fi
+	if [ -z "$(uci -q get network.wwan.apn)" ]; then
+		uci set network.wwan.apn='internet'
+		changed=1
+	fi
+	if [ -z "$(uci -q get network.wwan.iptype)" ]; then
+		uci set network.wwan.iptype='ipv4'
+		changed=1
+	fi
+	if [ -z "$(uci -q get network.wwan.metric)" ]; then
+		uci set network.wwan.metric='100'
+		changed=1
+	fi
+	if [ -z "$(uci -q get network.wwan.disable_modem)" ]; then
+		uci set network.wwan.disable_modem='0'
 		changed=1
 	fi
 	if uci -q get network.wwan.ifname >/dev/null 2>&1; then
@@ -93,7 +106,7 @@ ensure_network_config() {
 	if [ "$changed" = 1 ]; then
 		uci commit network
 		ubus call network reload >/dev/null 2>&1
-		log "configured network.wwan device for qmapmux0.0"
+		log "configured network.wwan for native modemmanager proto"
 	fi
 }
 
@@ -108,9 +121,9 @@ firewall_rules_present() {
 }
 
 reload_firewall() {
-	# The firewall runs before the modem creates qmapmux0.0, and reloading
-	# right after the link appears can race netifd. Retry and verify the
-	# rules actually landed so a failed load never leaves the router open.
+	local iface="$1"
+	local rc=1 attempt err
+
 	rc=1
 	for attempt in 1 2 3; do
 		if [ "$attempt" = 1 ]; then
@@ -121,7 +134,7 @@ reload_firewall() {
 		fi
 		rc=$?
 		if firewall_rules_present; then
-			log "reloaded firewall for $1"
+			log "reloaded firewall for $iface"
 			return 0
 		fi
 	done
@@ -131,7 +144,9 @@ reload_firewall() {
 }
 
 ensure_modem_online() {
-	mode=$($Q -d qrtr://0 --dms-get-operating-mode 2>/dev/null | sed -n "s/.*Mode: '\\([^']*\\)'.*/\\1/p" | head -1)
+	local mode
+
+	mode=$($Q -d qrtr://0 --dms-get-operating-mode 2>/dev/null | sed -n "s/.*Mode: '\([^']*\)'.*/\1/p" | head -1)
 	case "$mode" in
 		shutting-down|offline)
 			log "modem mode $mode; bringing modem online"
@@ -143,121 +158,63 @@ ensure_modem_online() {
 	esac
 }
 
-parse_bearer() {
-	# $1 = bearer index
-	out=$(mmcli -m 0 -b "$1" 2>/dev/null) || return 1
-	printf '%s\n' "$out" | grep -q 'connected: yes' || return 1
-	B_IFACE=$(printf '%s\n' "$out" | sed -n 's/.*interface: *\([^ ]*\).*/\1/p' | head -1)
-	[ -n "$B_IFACE" ] || return 1
-	v4=$(printf '%s\n' "$out" | awk '/IPv4 configuration/{f=1} /IPv6 configuration/{f=0} f')
-	B_ADDR=$(printf '%s\n' "$v4" | sed -n 's/.*address: *\([0-9.]*\).*/\1/p' | head -1)
-	B_PREFIX=$(printf '%s\n' "$v4" | sed -n 's/.*prefix: *\([0-9]*\).*/\1/p' | head -1)
-	B_GW=$(printf '%s\n' "$v4" | sed -n 's/.*gateway: *\([0-9.]*\).*/\1/p' | head -1)
-	B_DNS=$(printf '%s\n' "$v4" | sed -n 's/.*dns: *\([0-9.]*\).*/\1/p' | head -1)
-	[ -n "$B_ADDR" ] && [ -n "$B_PREFIX" ] && [ -n "$B_GW" ]
+network_status() {
+	ifstatus "$INTERFACE" 2>/dev/null
 }
 
-apply_bearer() {
-	iface=$1 addr=$2 prefix=$3 gw=$4 dns=$5
-	want="$iface $addr/$prefix $gw $dns"
-	have=$(cat "$STATE_FILE" 2>/dev/null)
-
-	if [ "$want" != "$have" ] || ! ip link show "$iface" >/dev/null 2>&1; then
-		log "configuring $iface $addr/$prefix gw $gw dns $dns"
-		ip link set "$iface" up
-		ip -4 addr flush dev "$iface" scope global 2>/dev/null
-		ip addr add "$addr/$prefix" dev "$iface"
-		ip route del default metric 100 2>/dev/null
-		ip route add default via "$gw" dev "$iface" metric 100
-		printf '%s\n' "$want" > "$STATE_FILE"
-		# The firewall starts before the modem creates qmapmux0.0; reload it
-		# now so the wan zone (NAT/masquerade + forwarding) matches the iface.
-		reload_firewall "$iface" || true
-	else
-		# Same settings: make sure up/address/route are still present.
-		flags=$(ip link show "$iface" 2>/dev/null | head -1 | sed -n 's/.*<\([^>]*\)>.*/\1/p')
-		case ",$flags," in
-			*,UP,*) ;;
-			*) ip link set "$iface" up ;;
-		esac
-		ip -4 addr show dev "$iface" | grep -q " $addr/" || {
-			ip -4 addr flush dev "$iface" scope global 2>/dev/null
-			ip addr add "$addr/$prefix" dev "$iface"
-		}
-		ip route show default metric 100 2>/dev/null | grep -q "via $gw dev $iface" || {
-			ip route del default metric 100 2>/dev/null
-			ip route add default via "$gw" dev "$iface" metric 100
-		}
-	fi
-
-	if [ -n "$dns" ]; then
-		new_dns="nameserver $dns"
-		if [ "$(cat "$RESOLV_FILE" 2>/dev/null)" != "$new_dns" ]; then
-			mkdir -p /tmp/resolv.conf.d
-			printf '%s\n' "$new_dns" > "$RESOLV_FILE"
-			/etc/init.d/dnsmasq reload >/dev/null 2>&1
-		fi
-	fi
-
-	# Set the clock once per boot once data is up (santoni has no
-	# battery-backed RTC; boot time comes from rootfs file timestamps).
-	if [ ! -e /tmp/.santoni-time-synced ]; then
-		log "syncing system clock"
-		sync_time && touch /tmp/.santoni-time-synced
-	fi
-
-	# Self-heal if the firewall was not applied at boot or was lost.
-	if ! firewall_rules_present; then
-		reload_firewall "$iface" || true
-	fi
-	return 0
+network_up() {
+	network_status | grep -q '"up": true'
 }
 
-find_active_bearer() {
-	modem=$(mmcli -m 0 2>/dev/null) || return 1
-	paths=$(printf '%s\n' "$modem" | sed -n 's/.*paths: *//p')
-	[ -n "$paths" ] || return 1
-	for path in $paths; do
-		idx=${path##*/}
-		case "$idx" in ''|*[!0-9]*) continue ;; esac
-		if parse_bearer "$idx"; then
-			return 0
-		fi
-	done
-	return 1
+network_pending() {
+	network_status | grep -q '"pending": true'
 }
 
-connect_modem() {
-	modem=$(mmcli -m 0 2>/dev/null) || return 1
-	# Only attempt when registered/idle; avoid spamming while already connecting/searching.
-	printf '%s\n' "$modem" | grep -q 'state:.*connecting' && return 1
-	printf '%s\n' "$modem" | grep -qE 'state:.*(registered|enabled|connected)' || return 1
-	out=$(mmcli -m 0 --simple-connect="apn=$APN,ip-type=ipv4" 2>&1)
-	rc=$?
-	if [ $rc -ne 0 ]; then
-		log "simple-connect failed: $out"
-	else
-		log "simple-connect ok"
-	fi
-	return $rc
+network_l3_device() {
+	network_status | sed -n 's/.*"l3_device": *"\([^"]*\)".*/\1/p' | head -1
+}
+
+modem_state() {
+	mmcli -m 0 -K 2>/dev/null | \
+		sed -n 's/^modem\.generic\.state *: *//p' | head -1
 }
 
 ensure_network_config
-sleep 8
+
+# Let santoni-bringup and ModemManager settle before driving the interface.
+sleep 5
+
+last_ifup=0
 while :; do
-	if ! find_active_bearer; then
-		if ! mmcli -m 0 >/dev/null 2>&1; then
-			sleep 5
-			continue
+	if ! mmcli -m 0 >/dev/null 2>&1; then
+		sleep 5
+		continue
+	fi
+
+	if network_up; then
+		if [ ! -e /tmp/.santoni-time-synced ]; then
+			log "syncing system clock"
+			sync_time && touch /tmp/.santoni-time-synced
 		fi
-		ensure_modem_online
-		connect_modem
-		sleep 3
-		if find_active_bearer; then
-			apply_bearer "$B_IFACE" "$B_ADDR" "$B_PREFIX" "$B_GW" "$B_DNS"
+		if ! firewall_rules_present; then
+			reload_firewall "$(network_l3_device || echo "$INTERFACE")" || true
 		fi
 	else
-		apply_bearer "$B_IFACE" "$B_ADDR" "$B_PREFIX" "$B_GW" "$B_DNS"
+		ensure_modem_online
+		if ! network_pending; then
+			state=$(modem_state)
+			case "$state" in
+				registered|connected|connecting|searching|enabled)
+					now=$(date +%s 2>/dev/null || echo 0)
+					if [ $((now - last_ifup)) -ge 15 ] 2>/dev/null; then
+						ifup "$INTERFACE" >/dev/null 2>&1 || true
+						last_ifup=$now
+						log "requested ifup $INTERFACE (modem state: ${state:-unknown})"
+					fi
+					;;
+			esac
+		fi
 	fi
+
 	sleep 10
 done
